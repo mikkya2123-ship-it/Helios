@@ -1,0 +1,779 @@
+/* ------------------------------ Quick links & logs actions ------------------------------ */
+
+.quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  font-size: 12.5px;
+}
+
+.quick-links .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.quick-links .link-btn:hover {
+  color: var(--text);
+}
+
+.logs-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logs-head-actions .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+/* ------------------------------ Stats strip (Instances) ------------------------------ */
+
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.stat-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: rgba(244, 242, 236, 0.04);
+  min-width: 0;
+}
+
+.stat-k {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.stat-v {
+  font: 600 15px/1.2 var(--font-display);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ------------------------------ RAM Presets ------------------------------ */
+
+.mem-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.mem-preset-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 242, 236, 0.11);
+  background: rgba(244, 242, 236, 0.04);
+  color: var(--soft);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.mem-preset-btn:hover {
+  background: rgba(244, 242, 236, 0.09);
+  color: var(--text);
+}
+
+.mem-preset-btn.is-rec {
+  border-color: rgba(244, 242, 236, 0.24);
+}
+
+.mem-preset-btn.is-active {
+  background: #f4f2ec;
+  border-color: #f4f2ec;
+  color: #101012;
+  font-weight: 500;
+}
+
+/* ------------------------------ Mod presets (Create Instance) ------------------------------ */
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preset-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(244, 242, 236, 0.04);
+  border: 1px solid rgba(244, 242, 236, 0.08);
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.preset-card:hover {
+  background: rgba(244, 242, 236, 0.07);
+}
+
+.preset-card:has(input:checked) {
+  background: rgba(244, 242, 236, 0.1);
+  border-color: rgba(244, 242, 236, 0.28);
+}
+
+.preset-card input {
+  margin-top: 2px;
+  accent-color: #f4f2ec;
+}
+
+.preset-card span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.preset-card strong {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.preset-card small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+[data-presets-wrap].is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* ------------------------------ Favorite servers (Launch) ------------------------------ */
+
+.servers-section {
+  margin-top: 30px;
+}
+
+.servers-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.servers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+.server-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(244, 242, 236, 0.04);
+  transition: background 0.18s;
+}
+
+.server-card:hover {
+  background: rgba(244, 242, 236, 0.068);
+}
+
+.server-fav {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: rgba(244, 242, 236, 0.06);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.server-fav img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.server-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.server-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+}
+
+.server-name-row strong {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: rgba(244, 242, 236, 0.25);
+}
+
+.server-card.is-online .server-dot {
+  background: var(--ok);
+}
+
+.server-card.is-offline .server-dot {
+  background: var(--danger);
+}
+
+.server-meta {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-motd {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.servers-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: rgba(244, 242, 236, 0.032);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ------------------------------ Instance tabs: Worlds & Screenshots ------------------------------ */
+
+.detail-tabs {
+  margin-bottom: 18px;
+}
+
+.extras-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.extras-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.extras-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.worlds-list,
+.backups-list,
+.mod-backups-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.world-row,
+.backup-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(244, 242, 236, 0.045);
+}
+
+.world-icon {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: rgba(244, 242, 236, 0.06);
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.world-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.world-body,
+.backup-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.world-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.world-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.world-meta,
+.backup-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.seed-btn {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.seed-btn:hover {
+  color: var(--text);
+}
+
+.world-actions,
+.backup-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.backups-block {
+  margin-top: 8px;
+}
+
+.sub-head {
+  margin: 0 0 8px;
+  font: 500 13px/1.2 var(--font-display);
+  color: var(--soft);
+}
+
+.backup-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.shots-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.shot-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: rgba(244, 242, 236, 0.04);
+  overflow: hidden;
+}
+
+.shot-thumb {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.25);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.shot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s;
+}
+
+.shot-thumb:hover img {
+  transform: scale(1.03);
+}
+
+.shot-placeholder {
+  color: var(--faint);
+}
+
+.shot-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+}
+
+.shot-name {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shot-actions {
+  display: flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.lightbox-body {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: 66vh;
+  border-radius: 12px;
+  object-fit: contain;
+}
+
+/* ------------------------------ Mod updates & rollbacks ------------------------------ */
+
+.installed-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.installed-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#mod-updates-banner {
+  margin-bottom: 12px;
+}
+
+#mod-backups-panel {
+  margin-bottom: 14px;
+}
+
+.notice-ok {
+  background: rgba(181, 208, 184, 0.1);
+  color: var(--ok);
+}
+
+.notice-update {
+  background: rgba(244, 242, 236, 0.065);
+  color: var(--text);
+}
+
+.tag-update {
+  background: rgba(181, 208, 184, 0.16);
+  color: var(--ok);
+  font-size: 11px;
+}
+
+/* ------------------------------ Crash analyzer modal ------------------------------ */
+
+.crash-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.crash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.crash-issue {
+  display: flex;
+  gap: 14px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: rgba(244, 242, 236, 0.045);
+  border-left: 3px solid rgba(244, 242, 236, 0.25);
+}
+
+.crash-issue.is-critical {
+  border-left-color: var(--danger);
+  background: rgba(230, 162, 155, 0.08);
+}
+
+.crash-issue.is-warning {
+  border-left-color: var(--warm);
+  background: rgba(217, 199, 163, 0.08);
+}
+
+.crash-issue-icon {
+  color: var(--soft);
+  padding-top: 2px;
+  flex: 0 0 auto;
+}
+
+.crash-issue.is-critical .crash-issue-icon {
+  color: var(--danger);
+}
+
+.crash-issue.is-warning .crash-issue-icon {
+  color: var(--warm);
+}
+
+.crash-issue-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.crash-issue-body h3 {
+  margin: 0 0 5px;
+  font: 600 14.5px/1.25 var(--font-display);
+  color: var(--text);
+}
+
+.crash-summary {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+
+.crash-detail {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.crash-actions {
+  margin-top: 10px;
+}
+
+.crash-excerpt-wrap {
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.crash-excerpt-wrap summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.crash-excerpt,
+.update-notes {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--soft);
+  font: 11.5px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* ------------------------------ Live updates (changelog modal) ------------------------------ */
+
+.update-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: rgba(244, 242, 236, 0.05);
+}
+
+.update-box.is-ok {
+  background: rgba(181, 208, 184, 0.1);
+  color: var(--ok);
+}
+
+.update-box.is-new {
+  background: rgba(244, 242, 236, 0.09);
+  border: 1px solid rgba(244, 242, 236, 0.2);
+}
+
+.update-box.is-error {
+  background: rgba(230, 162, 155, 0.1);
+  color: var(--danger);
+}
+
+.update-box-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.update-box-body p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.update-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.update-progress .task-bar {
+  margin: 0;
+}
+
+.update-repo-details {
+  margin-bottom: 16px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: rgba(244, 242, 236, 0.035);
+}
+
+.update-repo-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.update-repo-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.update-repo-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ------------------------------ Responsive tweaks ------------------------------ */
+
+@media (max-width: 780px) {
+  .preset-grid {
+    grid-template-columns: 1fr;
+  }
+  .world-row,
+  .backup-row,
+  .server-card {
+    flex-wrap: wrap;
+  }
+}
+
+/* ------------------------------ Minecraft theme overrides ------------------------------ */
+
+html[data-theme='minecraft'] .stat-pill,
+html[data-theme='minecraft'] .server-card,
+html[data-theme='minecraft'] .servers-empty,
+html[data-theme='minecraft'] .world-row,
+html[data-theme='minecraft'] .backup-row,
+html[data-theme='minecraft'] .shot-card,
+html[data-theme='minecraft'] .preset-card,
+html[data-theme='minecraft'] .crash-issue,
+html[data-theme='minecraft'] .update-box,
+html[data-theme='minecraft'] .update-repo-details,
+html[data-theme='minecraft'] .mem-preset-btn {
+  border-radius: 0;
+  border: 2px solid #000;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.16), inset -1px -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='minecraft'] .mem-preset-btn.is-active {
+  background: #5b9e32;
+  color: #fff;
+  border-color: #000;
+}
+
+/* ------------------------------ New Year theme overrides ------------------------------ */
+
+html[data-theme='newyear'] .mem-preset-btn.is-active {
+  background: #f3cf7a;
+  border-color: #f3cf7a;
+  color: #0f2024;
+}
+
+html[data-theme='newyear'] .preset-card:has(input:checked) {
+  border-color: rgba(243, 207, 122, 0.45);
+  background: rgba(243, 207, 122, 0.09);
+}
+
+html[data-theme='newyear'] .preset-card input {
+  accent-color: #f3cf7a;
+}
+
+html[data-theme='newyear'] .stat-pill,
+html[data-theme='newyear'] .server-card,
+html[data-theme='newyear'] .world-row,
+html[data-theme='newyear'] .backup-row {
+  background: rgba(16, 40, 44, 0.48);
+  border: 1px solid rgba(243, 207, 122, 0.1);
+}

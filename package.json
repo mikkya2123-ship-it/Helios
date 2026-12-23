@@ -1,0 +1,17 @@
+{
+  "name": "helio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Helios — быстрый лаунчер Minecraft: Java Edition с каталогом SolsticeMods",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:debug": "tauri build --debug --no-bundle",
+    "preview": "node preview/server.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

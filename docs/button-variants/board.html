@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helios · варианты кнопок</title>
+  <link rel="stylesheet" href="../../src/css/fonts.css">
+  <style>
+    :root {
+      --bg: #08080a;
+      --surface: #101014;
+      --line: rgba(244, 242, 236, 0.12);
+      --text: #f4f2ec;
+      --soft: #c9c6bf;
+      --muted: #9d9a94;
+      --faint: #7d7a75;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Golos Text', 'Segoe UI', sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sheet {
+      width: 1440px;
+      margin: 0 auto;
+      padding: 34px 40px 44px;
+    }
+    .sheet-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+    .sheet-head h1 {
+      margin: 0 0 6px;
+      font: 600 30px/1.15 'Golos Text', sans-serif;
+      letter-spacing: -0.02em;
+    }
+    .sheet-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .sheet-note {
+      color: var(--faint);
+      font-size: 12px;
+      text-align: right;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .variant-card {
+      min-width: 0;
+      padding: 18px 18px 20px;
+      border-radius: 20px;
+      background: #101014;
+      border: 1px solid var(--line);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card-num {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      background: rgba(244, 242, 236, 0.07);
+      color: var(--soft);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .card-head h2 {
+      margin: 0;
+      font: 600 15px/1.2 'Golos Text', sans-serif;
+    }
+    .card-hex {
+      margin-left: auto;
+      color: var(--faint);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+      background: var(--surface);
+      box-shadow: inset 0 0 0 1px var(--border), 0 0 0 1px rgba(244, 242, 236, 0.08);
+    }
+    .mock {
+      display: grid;
+      grid-template-columns: 150px minmax(0, 1fr);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #0b0b0e;
+      border: 1px solid rgba(244, 242, 236, 0.07);
+    }
+    .mock-rail {
+      padding: 14px 10px;
+      background: #0e0e11;
+      border-right: 1px solid rgba(244, 242, 236, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .nav-item svg { flex: 0 0 auto; opacity: 0.8; }
+    .nav-item.active {
+      color: var(--on);
+      background: var(--surface);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    .nav-item.active svg { opacity: 1; }
+    .mock-main { padding: 14px 16px 16px; min-width: 0; }
+    .mock-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .mock-title {
+      margin: 0 0 3px;
+      font: 600 20px/1.15 'Golos Text', sans-serif;
+      letter-spacing: -0.015em;
+    }
+    .mock-sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.45;
+      max-width: 34ch;
+    }
+    .mock-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .primary,
+    .ghost,
+    .tab {
+      height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 15px;
+      border-radius: 999px;
+      border: 0;
+      font: 500 12.5px/1 'Golos Text', sans-serif;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .primary {
+      background: var(--surface);
+      color: var(--on);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    .ghost {
+      background: rgba(244, 242, 236, 0.065);
+      color: var(--text);
+    }
+    .tabs {
+      display: inline-flex;
+      gap: 2px;
+      padding: 4px;
+      border-radius: 999px;
+      background: rgba(244, 242, 236, 0.05);
+    }
+    .tab {
+      height: 30px;
+      padding: 0 12px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+    .tab.active {
+      background: var(--surface);
+      color: var(--on);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .single .sheet {
+      width: 1180px;
+      padding: 34px 40px 40px;
+    }
+    .single .grid { display: block; }
+    .single .variant-card { display: none; }
+    .single .variant-card.is-current { display: block; padding: 24px 24px 28px; }
+    .single .variant-card .mock { grid-template-columns: 190px minmax(0, 1fr); }
+    .single .variant-card .mock-rail { padding: 18px 12px; }
+    .single .variant-card .nav-item { height: 38px; font-size: 13px; padding: 0 13px; }
+    .single .variant-card .mock-main { padding: 20px 22px 22px; }
+    .single .variant-card .mock-title { font-size: 26px; }
+    .single .variant-card .mock-sub { font-size: 13px; max-width: 40ch; }
+    .single .variant-card .primary,
+    .single .variant-card .ghost { height: 44px; padding: 0 19px; font-size: 13.5px; }
+    .single .variant-card .mock-top { margin-bottom: 20px; }
+    .single .variant-card .mock-row { gap: 10px; }
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <header class="sheet-head">
+      <div>
+        <h1 id="sheet-title">Варианты акцентных кнопок</h1>
+        <p>Основная кнопка, активный пункт рельсы, активная вкладка и бейдж. Остальные элементы интерфейса остаются нейтральными.</p>
+      </div>
+      <div class="sheet-note">Helios · Обсерватория<br>10 вариантов</div>
+    </header>
+    <section class="grid" id="grid"></section>
+  </main>
+  <script>
+    const VARIANTS = [
+      {
+        id: '01', name: 'Графит',
+        surface: '#1d1f23', on: '#f2f0ea', border: 'rgba(244,242,236,.16)',
+        badgeBg: '#f2f0ea', badgeText: '#17181b',
+      },
+      {
+        id: '02', name: 'Тёплый уголь',
+        surface: '#26231f', on: '#f1ece1', border: 'rgba(241,236,225,.15)',
+        badgeBg: '#e4d8c5', badgeText: '#24201a',
+      },
+      {
+        id: '03', name: 'Холодный светлый',
+        surface: '#dfe3ea', on: '#111317', border: 'rgba(10,12,16,.18)',
+        badgeBg: '#dfe3ea', badgeText: '#111317',
+      },
+      {
+        id: '04', name: 'Контур',
+        surface: '#101114', on: '#f4f2ec', border: 'rgba(244,242,236,.44)',
+        badgeBg: '#222327', badgeText: '#f4f2ec',
+      },
+      {
+        id: '05', name: 'Сланцево-синий',
+        surface: '#223143', on: '#e7eff8', border: 'rgba(133,168,208,.28)',
+        badgeBg: '#9bb8dc', badgeText: '#172231',
+      },
+      {
+        id: '06', name: 'Хвойный',
+        surface: '#1f352b', on: '#e2f2e8', border: 'rgba(128,190,157,.26)',
+        badgeBg: '#9cc7ad', badgeText: '#17261e',
+      },
+      {
+        id: '07', name: 'Индиго',
+        surface: '#27243f', on: '#e9e5fb', border: 'rgba(160,150,230,.27)',
+        badgeBg: '#b6aee8', badgeText: '#211d38',
+      },
+      {
+        id: '08', name: 'Кобальт',
+        surface: '#3458cc', on: '#f5f8ff', border: 'rgba(150,175,255,.38)',
+        badgeBg: '#b9c9ff', badgeText: '#172654',
+      },
+      {
+        id: '09', name: 'Изумруд',
+        surface: '#237750', on: '#f2fbf6', border: 'rgba(130,215,175,.32)',
+        badgeBg: '#a7dfc1', badgeText: '#103324',
+      },
+      {
+        id: '10', name: 'Терракота',
+        surface: '#a9503a', on: '#fff5f0', border: 'rgba(255,170,145,.28)',
+        badgeBg: '#f0b5a4', badgeText: '#3c1a10',
+      },
+    ];
+
+    const iconLayers = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg>';
+    const iconPlus = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const iconFolder = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></svg>';
+
+    function cardHtml(v) {
+      return `<article class="variant-card" data-id="${v.id}" style="--surface:${v.surface};--on:${v.on};--border:${v.border};--badge-bg:${v.badgeBg};--badge-text:${v.badgeText}">
+        <header class="card-head">
+          <span class="card-num">${v.id}</span>
+          <h2>${v.name}</h2>
+          <span class="swatch"></span>
+          <span class="card-hex">${v.surface} · ${v.on}</span>
+        </header>
+        <div class="mock">
+          <div class="mock-rail">
+            <div class="nav-item active">${iconLayers}Инстансы</div>
+            <div class="nav-item">${iconLayers}Версии</div>
+          </div>
+          <div class="mock-main">
+            <div class="mock-top">
+              <div>
+                <div class="mock-title">Инстансы</div>
+                <p class="mock-sub">Каждая сборка хранит свои моды, миры и настройки отдельно.</p>
+              </div>
+              <button type="button" class="primary">${iconPlus}Новый инстанс</button>
+            </div>
+            <div class="mock-row">
+              <div class="tabs"><span class="tab active">Все 5</span><span class="tab">Fabric</span></div>
+              <button type="button" class="ghost">${iconFolder}Папка сборки</button>
+              <span class="badge">последний</span>
+            </div>
+          </div>
+        </div>
+      </article>`;
+    }
+
+    const grid = document.getElementById('grid');
+    grid.innerHTML = VARIANTS.map(cardHtml).join('');
+    const selected = new URLSearchParams(location.search).get('v');
+    if (selected) {
+      document.body.classList.add('single');
+      const card = grid.querySelector(`[data-id="${selected.padStart(2, '0')}"]`);
+      if (card) {
+        card.classList.add('is-current');
+        const v = VARIANTS.find((x) => x.id === selected.padStart(2, '0'));
+        document.getElementById('sheet-title').textContent = `Вариант ${v.id} · ${v.name}`;
+        document.title = `Helios · вариант ${v.id} · ${v.name}`;
+      }
+    }
+  </script>
+</body>
+</html>

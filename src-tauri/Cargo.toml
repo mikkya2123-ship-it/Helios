@@ -1,0 +1,43 @@
+[package]
+name = "helios"
+version = "1.0.0"
+description = "Helios — быстрый лаунчер Minecraft: Java Edition с каталогом SolsticeMods"
+authors = ["Helios"]
+edition = "2021"
+rust-version = "1.80"
+
+[lib]
+name = "helios_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "helios"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "process", "sync", "time"] }
+reqwest = { version = "0.12", features = ["json", "stream"] }
+futures-util = "0.3"
+sha1 = "0.10"
+sha2 = "0.10"
+hex = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+dirs = "6"
+uuid = { version = "1", features = ["v4", "v3"] }
+chrono = { version = "0.4", features = ["serde"] }
+thiserror = "2"
+regex = "1"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

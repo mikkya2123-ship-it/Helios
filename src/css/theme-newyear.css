@@ -1,0 +1,580 @@
+/* New Year / «Новый год» festive theme with PNG textures, winter gradients & glowing ANSI tree */
+
+html[data-theme='newyear'] {
+  --bg: #071217;
+  --bg-2: #061013;
+  --surface: #0d1d22;
+  --surface-2: #12262c;
+  --surface-3: #183138;
+  --fill: rgba(240, 246, 252, 0.055);
+  --fill-2: rgba(240, 246, 252, 0.095);
+  --fill-3: rgba(240, 246, 252, 0.145);
+  --text: #f4f6fa;
+  --soft: #cfd8e0;
+  --muted: #9eb0bd;
+  --faint: #7f94a3;
+  --ink: #081214;
+  --ok: #9ee0b8;
+  --danger: #f0959a;
+  --warm: #f3cf7a;
+  --ny-gold: #f3cf7a;
+  --ny-gold-deep: #d4a147;
+  --ny-red: #d44450;
+  --ny-red-deep: #9c2430;
+  --ny-pine: #246f53;
+  --ny-ice: #8ad8ff;
+  --ny-bg-tex: url('../assets/textures/newyear-bg.png');
+  --ny-rail-tex: url('../assets/textures/newyear-rail.png');
+}
+
+html[data-theme='newyear'] body {
+  background:
+    radial-gradient(1100px 600px at 80% 0%, rgba(243, 207, 122, 0.06), transparent 60%),
+    linear-gradient(180deg, #071418 0%, #050e12 100%);
+  color: var(--text);
+}
+
+/* Unified pine-frost shell background so rounded corners of .main have no dark seams */
+
+html[data-theme='newyear'] .app-shell {
+  background:
+    linear-gradient(180deg, rgba(10, 28, 30, 0.72) 0%, rgba(6, 16, 19, 0.88) 100%),
+    var(--ny-rail-tex) #071418;
+  background-size: auto, 256px 512px;
+}
+
+/* Titlebar with delicate draped glowing garland */
+
+html[data-theme='newyear'] .titlebar {
+  position: relative;
+  background: linear-gradient(90deg, rgba(11, 29, 31, 0.14) 0%, rgba(8, 22, 27, 0.08) 55%, rgba(42, 18, 28, 0.24) 100%);
+}
+
+html[data-theme='newyear'] .titlebar-brand .titlebar-version {
+  color: rgba(243, 207, 122, 0.78);
+}
+
+html[data-theme='newyear'] .titlebar-brand .titlebar-version:hover {
+  color: #fff3cc;
+  background: rgba(243, 207, 122, 0.14);
+}
+
+html[data-theme='newyear'] .win-btn:hover {
+  background: rgba(243, 207, 122, 0.14);
+  color: #fff6dc;
+}
+
+html[data-theme='newyear'] .win-btn.close:hover {
+  background: rgba(212, 68, 80, 0.85);
+  color: #fff;
+}
+
+/* Rail inherits seamless .app-shell pine-frost background */
+
+html[data-theme='newyear'] .rail {
+  background: transparent;
+}
+
+html[data-theme='newyear'] .nav-item:hover,
+html[data-theme='newyear'] .rail-toggle:hover {
+  background: rgba(243, 207, 122, 0.08);
+  color: #fff7e2;
+}
+
+html[data-theme='newyear'] .nav-item.active {
+  background: linear-gradient(135deg, #f8e09b 0%, #dfb258 100%);
+  color: #0b1416;
+  box-shadow: 0 6px 20px -8px rgba(243, 207, 122, 0.52);
+}
+
+html[data-theme='newyear'] .active-instance,
+html[data-theme='newyear'] .account-chip {
+  background: linear-gradient(145deg, rgba(244, 247, 252, 0.065), rgba(14, 38, 42, 0.45));
+}
+
+html[data-theme='newyear'] .active-instance:hover,
+html[data-theme='newyear'] .account-chip:hover {
+  background: linear-gradient(145deg, rgba(243, 207, 122, 0.11), rgba(19, 49, 54, 0.58));
+}
+
+html[data-theme='newyear'] .account-avatar {
+  background: linear-gradient(135deg, #e0535f 0%, #a52431 100%);
+  color: #fff8ea;
+}
+
+/* Main workspace with midnight snowflake/bokeh PNG texture & winter gradients */
+
+html[data-theme='newyear'] .main {
+  background:
+    radial-gradient(640px 440px at 78% 28%, rgba(44, 138, 102, 0.18), transparent 68%),
+    radial-gradient(520px 360px at 84% 18%, rgba(243, 207, 122, 0.1), transparent 65%),
+    radial-gradient(620px 420px at 14% 12%, rgba(112, 188, 232, 0.09), transparent 65%),
+    radial-gradient(540px 360px at 8% 92%, rgba(196, 56, 70, 0.08), transparent 65%),
+    linear-gradient(160deg, rgba(8, 22, 28, 0.8) 0%, rgba(6, 15, 20, 0.88) 100%),
+    var(--ny-bg-tex);
+  background-size: auto, auto, auto, auto, auto, 512px 512px;
+  box-shadow: inset 0 1px 0 rgba(243, 207, 122, 0.14);
+}
+
+html[data-theme='newyear'] .main-scrollbar::before {
+  background: rgba(6, 18, 22, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(243, 207, 122, 0.09);
+}
+
+html[data-theme='newyear'] .main-scrollbar:hover::before,
+html[data-theme='newyear'] .main-scrollbar.is-dragging::before {
+  background: rgba(6, 18, 22, 0.56);
+  box-shadow: inset 0 0 0 1px rgba(243, 207, 122, 0.16);
+}
+
+html[data-theme='newyear'] .main-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(248, 224, 155, 0.5) 0%, rgba(212, 161, 71, 0.4) 100%);
+  box-shadow: 0 0 8px rgba(243, 207, 122, 0.14);
+}
+
+html[data-theme='newyear'] .main-scrollbar:hover .main-scrollbar-thumb,
+html[data-theme='newyear'] .main-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(255, 238, 182, 0.82) 0%, rgba(230, 178, 82, 0.72) 100%);
+  box-shadow: 0 0 12px rgba(243, 207, 122, 0.3);
+}
+
+html[data-theme='newyear'] .main-scrollbar.is-dragging .main-scrollbar-thumb {
+  background: linear-gradient(180deg, #fff0be 0%, #dfb258 100%);
+  box-shadow: 0 0 14px rgba(243, 207, 122, 0.44);
+}
+
+/* Buttons, tabs, cards, inputs */
+
+html[data-theme='newyear'] .btn-primary {
+  background: linear-gradient(135deg, #f8e09b 0%, #dfb258 100%);
+  color: #0b1416;
+  box-shadow: 0 8px 24px -12px rgba(243, 207, 122, 0.65);
+}
+
+html[data-theme='newyear'] .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #fff0be 0%, #ecc26c 100%);
+}
+
+html[data-theme='newyear'] .play-btn,
+html[data-theme='newyear'] body.glass-off .play-btn.lg {
+  background: linear-gradient(135deg, rgba(212, 68, 80, 0.82) 0%, rgba(152, 34, 46, 0.88) 100%);
+  color: #fff8ea;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 173, 0.45),
+    0 14px 36px -14px rgba(212, 68, 80, 0.65),
+    0 0 28px -12px rgba(243, 207, 122, 0.35);
+}
+
+html[data-theme='newyear'] .play-btn:hover:not(:disabled),
+html[data-theme='newyear'] body.glass-off .play-btn.lg:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(229, 82, 95, 0.9) 0%, rgba(173, 42, 55, 0.94) 100%);
+}
+
+html[data-theme='newyear'] .play-btn .lg__tint {
+  background: radial-gradient(circle at var(--gx, 30%) var(--gy, 0%), rgba(255, 234, 174, 0.28), transparent 62%);
+}
+
+html[data-theme='newyear'] .subtab.active,
+html[data-theme='newyear'] .seg-btn.active,
+html[data-theme='newyear'] .skin-chip.is-on {
+  background: linear-gradient(135deg, #f8e09b 0%, #dfb258 100%);
+  color: #0b1416;
+}
+
+html[data-theme='newyear'] .task-bar i {
+  background: linear-gradient(90deg, #e0535f 0%, #f3cf7a 55%, #4ac48c 100%);
+}
+
+html[data-theme='newyear'] .switch input:checked + .switch-track {
+  background: linear-gradient(135deg, #f3cf7a 0%, #37a173 100%);
+}
+
+html[data-theme='newyear'] input[type='range']::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(90deg, #ecc26c, #ecc26c) 0 0 / var(--range-pos) 100% no-repeat,
+    rgba(240, 246, 252, 0.11);
+}
+
+html[data-theme='newyear'] input[type='range']::-webkit-slider-thumb {
+  border: 0;
+  background: #f5d88e;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='newyear'] input[type='range']:hover::-webkit-slider-thumb {
+  background: #ffeaad;
+}
+
+html[data-theme='newyear'] input[type='range']:active::-webkit-slider-thumb {
+  background: #fff2c6;
+}
+
+html[data-theme='newyear'] input[type='range']:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid rgba(243, 207, 122, 0.65);
+  outline-offset: 2px;
+}
+
+html[data-theme='newyear'] :is(.detail-panel, .settings-window, .instance-row, .mod-row, .pick-row, .pick-instance, .skins-active-bar, .skin-card, .skin-flat-card, .sum-cell) {
+  background: linear-gradient(155deg, rgba(244, 247, 252, 0.06), rgba(14, 34, 40, 0.36));
+}
+
+html[data-theme='newyear'] :is(.instance-row:hover, .mod-row:hover, .pick-row:hover, .pick-instance:hover, .skin-card:hover) {
+  background: linear-gradient(155deg, rgba(243, 207, 122, 0.09), rgba(20, 48, 54, 0.48));
+}
+
+html[data-theme='newyear'] :is(.instance-row.is-selected, .pick-instance.is-active, .skin-card.is-applied) {
+  background: linear-gradient(155deg, rgba(243, 207, 122, 0.13), rgba(32, 88, 68, 0.32));
+}
+
+html[data-theme='newyear'] .notice-offline {
+  background: linear-gradient(155deg, rgba(243, 207, 122, 0.065), rgba(14, 34, 40, 0.38));
+}
+
+html[data-theme='newyear'] .modal,
+html[data-theme='newyear'] .drawer {
+  background:
+    linear-gradient(165deg, rgba(16, 40, 46, 0.94) 0%, rgba(8, 20, 25, 0.97) 100%),
+    var(--ny-bg-tex);
+  background-size: auto, 512px 512px;
+  box-shadow:
+    inset 0 1px 0 rgba(243, 207, 122, 0.18),
+    0 28px 80px -20px rgba(0, 0, 0, 0.85);
+}
+
+html[data-theme='newyear'] .style-picker-btn,
+html[data-theme='newyear'] .style-picker.is-open .style-picker-btn,
+html[data-theme='newyear'] .style-picker.is-open .style-picker-btn:hover,
+html[data-theme='newyear'] .style-drawer-inner {
+  background: #10252b;
+}
+
+html[data-theme='newyear'] .style-picker-btn:hover {
+  background: #163139;
+}
+
+html[data-theme='newyear'] .style-drawer {
+  background: transparent;
+}
+
+html[data-theme='newyear'] .style-option:hover {
+  background: rgba(243, 207, 122, 0.08);
+}
+
+html[data-theme='newyear'] .style-option[aria-pressed='true'] {
+  color: var(--ny-gold);
+}
+
+/* Colored CP437 ANSI Christmas tree matching the black hole density-field aesthetic */
+
+html[data-theme='newyear'] .ny-tree-stage {
+  gap: 12px;
+}
+
+html[data-theme='newyear'] .ny-tree-stack {
+  font-family: 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
+  font-size: clamp(6.5px, 0.78vw, 10.5px);
+  font-weight: 400;
+  line-height: 1;
+  padding: 0;
+}
+
+/* Disable the base dark vignette box so the New Year background stays seamless */
+html[data-theme='newyear'] .ny-tree-stack::before {
+  content: none;
+  background: none;
+}
+
+html[data-theme='newyear'] .ny-tree {
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, rgba(0, 0, 0, 0.85) 88%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, rgba(0, 0, 0, 0.85) 88%, transparent 100%);
+  color: rgba(244, 242, 236, 0.72);
+  position: relative;
+  z-index: 2;
+}
+
+/* Monochrome white-silver star topper with subtle warm sheen */
+html[data-theme='newyear'] .ny-star {
+  color: #fff6d6;
+  text-shadow: 0 0 7px rgba(255, 224, 128, 0.95), 0 0 18px rgba(255, 206, 92, 0.7), 0 0 30px rgba(255, 198, 72, 0.4);
+  animation: ny-star-pulse 3s ease-in-out infinite;
+}
+
+html[data-theme='newyear'] .ny-star-ray {
+  color: rgba(248, 240, 214, 0.85);
+  text-shadow: 0 0 8px rgba(255, 220, 120, 0.55);
+}
+
+html[data-theme='newyear'] .ny-star-halo {
+  color: rgba(244, 242, 236, 0.3);
+}
+
+/* Minimalist monochrome white-frost tree (matching black hole palette) */
+html[data-theme='newyear'] .ny-p1 {
+  color: rgba(244, 246, 250, 0.16);
+}
+
+html[data-theme='newyear'] .ny-p2 {
+  color: rgba(244, 246, 250, 0.36);
+}
+
+html[data-theme='newyear'] .ny-p3 {
+  color: rgba(244, 246, 250, 0.62);
+}
+
+html[data-theme='newyear'] .ny-p4 {
+  color: rgba(248, 249, 252, 0.86);
+}
+
+/* Snow base & trunk stay quiet monochrome */
+html[data-theme='newyear'] .ny-snow-hi {
+  color: #f8fafd;
+}
+
+html[data-theme='newyear'] .ny-snow {
+  color: rgba(244, 246, 250, 0.46);
+}
+
+html[data-theme='newyear'] .ny-snow-dim {
+  color: rgba(244, 246, 250, 0.18);
+}
+
+html[data-theme='newyear'] .ny-trunk {
+  color: rgba(244, 242, 236, 0.28);
+}
+
+html[data-theme='newyear'] .ny-trunk-hi {
+  color: rgba(244, 242, 236, 0.44);
+}
+
+/* Subtle dark-gold garland cord so the curve reads cleanly across the white tree */
+html[data-theme='newyear'] .ny-wire {
+  color: rgba(255, 212, 118, 0.42);
+  text-shadow: 0 0 6px rgba(255, 200, 90, 0.28);
+}
+
+/* Vividly glowing twinkling garland bulbs contrasting cleanly on monochrome white */
+html[data-theme='newyear'] .ny-g {
+  position: relative;
+  animation: ny-twinkle 2.4s ease-in-out infinite;
+}
+
+html[data-theme='newyear'] .ny-g1 {
+  color: #fff2a6;
+  text-shadow:
+    0 0 4px #ffe066,
+    0 0 10px #ffcb3d,
+    0 0 20px rgba(255, 194, 46, 0.95),
+    0 0 34px rgba(255, 180, 32, 0.65);
+  animation-delay: 0s;
+}
+
+html[data-theme='newyear'] .ny-g2 {
+  color: #ff8f97;
+  text-shadow:
+    0 0 4px #ff4d5a,
+    0 0 10px #f02c3d,
+    0 0 20px rgba(240, 44, 61, 0.92),
+    0 0 34px rgba(220, 30, 48, 0.6);
+  animation-delay: -0.6s;
+}
+
+html[data-theme='newyear'] .ny-g3 {
+  color: #a8f4ff;
+  text-shadow:
+    0 0 4px #45d8ff,
+    0 0 10px #1bc2f5,
+    0 0 20px rgba(27, 194, 245, 0.92),
+    0 0 34px rgba(20, 168, 226, 0.6);
+  animation-delay: -1.2s;
+}
+
+html[data-theme='newyear'] .ny-g4 {
+  color: #ffd38c;
+  text-shadow:
+    0 0 4px #ff9e36,
+    0 0 10px #f28218,
+    0 0 20px rgba(242, 130, 24, 0.92),
+    0 0 34px rgba(224, 112, 16, 0.6);
+  animation-delay: -1.8s;
+}
+
+/* Sparse falling snow specks */
+html[data-theme='newyear'] .ny-flake {
+  color: rgba(244, 246, 250, 0.3);
+}
+
+html[data-theme='newyear'] .ny-tree-stage .stage-caption {
+  color: var(--muted);
+}
+
+/* Draped fairy-light garland & soft falling snow ambient overlay */
+
+.ny-decor {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ny-garland-bar {
+  position: absolute;
+  top: 41px;
+  left: 0;
+  right: 0;
+  height: 44px;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.ny-swag {
+  position: relative;
+  flex: 0 0 180px;
+  width: 180px;
+  height: 44px;
+}
+
+.ny-wire-svg {
+  display: block;
+  width: 180px;
+  height: 16px;
+}
+
+.ny-bulb {
+  position: absolute;
+  width: 5px;
+  height: 7px;
+  margin-left: -2.5px;
+  margin-top: 2px;
+  border-radius: 42% 42% 52% 52%;
+  animation: ny-bulb-twinkle var(--dur, 3s) ease-in-out var(--del, 0s) infinite;
+}
+
+.ny-bulb::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 3px;
+  height: 3.5px;
+  transform: translateX(-50%);
+  border-radius: 1px 1px 0 0;
+  background: linear-gradient(180deg, #1b3130 0%, #3a5652 100%);
+}
+
+.ny-bulb-1 {
+  background: radial-gradient(circle at 50% 42%, #fffbe0 0%, #ffe066 56%, #f0ad24 100%);
+  box-shadow:
+    0 0 4px 1px rgba(255, 224, 102, 0.92),
+    0 1px 10px 2px rgba(255, 198, 56, 0.62),
+    0 2px 18px 3px rgba(245, 166, 35, 0.34);
+}
+
+.ny-bulb-2 {
+  background: radial-gradient(circle at 50% 42%, #ffe0e3 0%, #ff6370 56%, #d92638 100%);
+  box-shadow:
+    0 0 4px 1px rgba(255, 92, 108, 0.9),
+    0 1px 10px 2px rgba(240, 46, 66, 0.6),
+    0 2px 18px 3px rgba(214, 28, 48, 0.32);
+}
+
+.ny-bulb-3 {
+  background: radial-gradient(circle at 50% 42%, #ebfcff 0%, #63e2ff 56%, #1fb8eb 100%);
+  box-shadow:
+    0 0 4px 1px rgba(96, 224, 255, 0.9),
+    0 1px 10px 2px rgba(32, 194, 245, 0.58),
+    0 2px 18px 3px rgba(20, 162, 220, 0.32);
+}
+
+.ny-bulb-4 {
+  background: radial-gradient(circle at 50% 42%, #fff2d6 0%, #ffb559 56%, #eb801a 100%);
+  box-shadow:
+    0 0 4px 1px rgba(255, 182, 82, 0.9),
+    0 1px 10px 2px rgba(245, 140, 32, 0.58),
+    0 2px 18px 3px rgba(224, 112, 16, 0.32);
+}
+
+.ny-snow-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.ny-flake-drop {
+  position: absolute;
+  top: -12px;
+  left: var(--x);
+  width: var(--sz);
+  height: var(--sz);
+  border-radius: 50%;
+  background: rgba(240, 248, 255, var(--op));
+  box-shadow: 0 0 5px rgba(210, 236, 255, 0.35);
+  animation: ny-snowfall var(--dur) linear var(--del) infinite;
+}
+
+@keyframes ny-twinkle {
+  0%, 100% {
+    opacity: 0.72;
+    filter: brightness(0.92);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.32);
+  }
+}
+
+@keyframes ny-star-pulse {
+  0%, 100% {
+    opacity: 0.88;
+    filter: brightness(0.98);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.25);
+  }
+}
+
+@keyframes ny-bulb-twinkle {
+  0%, 100% {
+    opacity: 0.64;
+    filter: brightness(0.84);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.24);
+  }
+}
+
+@keyframes ny-snowfall {
+  0% {
+    transform: translate3d(0, -16px, 0);
+  }
+  100% {
+    transform: translate3d(var(--drift), 105vh, 0);
+  }
+}
+
+/* Reduced motion support */
+
+body.reduce-motion .ny-g,
+body.reduce-motion .ny-star,
+body.reduce-motion .ny-bulb,
+body.reduce-motion .ny-flake-drop {
+  animation: none !important;
+}
+
+body.reduce-motion .ny-snow-layer {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='newyear'] .ny-g,
+  html[data-theme='newyear'] .ny-star,
+  .ny-bulb,
+  .ny-flake-drop {
+    animation: none !important;
+  }
+  .ny-snow-layer {
+    display: none;
+  }
+}

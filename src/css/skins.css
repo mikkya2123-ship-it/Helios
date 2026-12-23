@@ -1,0 +1,418 @@
+/* Skins catalog, 2D previews, and interactive 3D CSS viewer */
+
+.skins-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: 20px;
+  background: var(--fill);
+}
+
+.skins-active-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.skins-active-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  background: rgba(244, 242, 236, 0.06);
+  overflow: hidden;
+  color: var(--muted);
+}
+
+.skins-active-thumb .skin-canvas {
+  width: 40px;
+  height: 40px;
+}
+
+.skins-active-copy {
+  min-width: 0;
+}
+
+.skins-active-title {
+  font: 600 14.5px/1.25 var(--font-ui);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skins-active-meta {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.skins-active-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.skins-controls {
+  margin-bottom: 18px;
+}
+
+.skin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.skin-chip {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--fill);
+  color: var(--soft);
+  font: 500 12.5px/1 var(--font-ui);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.16s, color 0.16s;
+}
+
+.skin-chip:hover {
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+.skin-chip.is-on {
+  background: var(--text);
+  color: var(--ink);
+}
+
+.skin-chip .count {
+  font-size: 11px;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.skins-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+}
+
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border-radius: 20px;
+  background: var(--fill);
+  transition: background 0.18s;
+}
+
+.skin-card:hover {
+  background: var(--fill-2);
+}
+
+.skin-card.is-applied {
+  background: rgba(181, 208, 184, 0.08);
+}
+
+.skin-card-open {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+
+.skin-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 184px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 35%, rgba(244, 242, 236, 0.07), rgba(244, 242, 236, 0.015) 70%);
+  overflow: hidden;
+}
+
+.skin-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.skin-card .skin-canvas {
+  height: 152px;
+  width: auto;
+}
+
+.skin-canvas.is-broken {
+  opacity: 0.2;
+}
+
+.skin-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font: 500 10.5px/1 var(--font-ui);
+  background: rgba(8, 8, 10, 0.78);
+  color: var(--soft);
+}
+
+.skin-badge-ok {
+  color: var(--ok);
+}
+
+.skin-badge-left {
+  right: auto;
+  left: 8px;
+}
+
+.skin-meta {
+  padding: 10px 2px 8px;
+  min-width: 0;
+}
+
+.skin-name {
+  font: 600 13.5px/1.25 var(--font-ui);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skin-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.skin-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.skin-card-actions .grow {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+}
+
+.skin-card-sk .skin-card-preview-sk {
+  height: 184px;
+  border-radius: 14px;
+}
+
+.skins-pager {
+  margin-top: 20px;
+}
+
+.skin-page-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.skin-page-input {
+  width: 78px;
+  height: 34px;
+  padding: 0 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skin drawer & 3D character viewer */
+
+.skin-drawer-head {
+  padding-right: 40px;
+  margin-bottom: 14px;
+}
+
+.skin-drawer-head h2 {
+  margin: 0;
+  font: 600 22px/1.2 var(--font-ui);
+  letter-spacing: -0.015em;
+}
+
+.skin-3d-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: 18px;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 40%, rgba(244, 242, 236, 0.08), rgba(244, 242, 236, 0.015) 72%);
+  user-select: none;
+  touch-action: none;
+}
+
+.skin-3d-mount {
+  width: 240px;
+  height: 240px;
+  display: grid;
+  place-items: center;
+}
+
+.skin-3d-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+.mc3d-stage {
+  width: 240px;
+  height: 240px;
+  display: grid;
+  place-items: center;
+  perspective: 720px;
+  cursor: grab;
+}
+
+.mc3d-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.mc3d-model {
+  position: relative;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.mc3d-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+}
+
+.mc3d-face {
+  position: absolute;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  backface-visibility: visible;
+}
+
+.skin-drawer-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.skin-view-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skin-view-btns .btn.is-on {
+  background: var(--fill-3);
+  color: var(--text);
+}
+
+.skin-flat-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.skin-flat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: var(--fill);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.skin-flat-card .skin-canvas {
+  max-height: 112px;
+  width: auto;
+}
+
+/* Minecraft theme overrides */
+
+html[data-theme='minecraft'] .skins-active-bar,
+html[data-theme='minecraft'] .skin-card,
+html[data-theme='minecraft'] .skin-3d-wrap,
+html[data-theme='minecraft'] .skin-flat-card {
+  border-radius: 0;
+  border: 2px solid #000000;
+  background: #2f2f2f;
+  box-shadow: inset 2px 2px 0 #4d4d4d, inset -2px -2px 0 #1b1b1b;
+}
+
+html[data-theme='minecraft'] .skin-card:hover {
+  background: #3a3a3a;
+}
+
+html[data-theme='minecraft'] .skin-card.is-applied {
+  background: #2a3a24;
+}
+
+html[data-theme='minecraft'] .skin-preview,
+html[data-theme='minecraft'] .skins-active-thumb {
+  border-radius: 0;
+  border: 2px solid #000000;
+  background: #1a1a1a;
+}
+
+html[data-theme='minecraft'] .skin-chip {
+  border-radius: 0;
+  border: 2px solid #000000;
+  background: #4b4b4b;
+  color: #ffffff;
+  box-shadow: inset 2px 2px 0 #707070, inset -2px -2px 0 #2d2d2d;
+}
+
+html[data-theme='minecraft'] .skin-chip.is-on {
+  background: #5b8731;
+  color: #ffffff;
+  box-shadow: inset 2px 2px 0 #7fb347, inset -2px -2px 0 #39571d;
+}
+
+html[data-theme='minecraft'] .skin-badge {
+  border-radius: 0;
+  border: 1px solid #000000;
+}
+
+@media (max-width: 720px) {
+  .skins-active-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

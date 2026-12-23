@@ -1,0 +1,281 @@
+/* Responsive rules are imported last so they win over view-specific layouts. */
+
+@media (max-width: 1360px) {
+  .view {
+    padding: 26px 28px 48px;
+  }
+  .app-shell.rail-expanded {
+    grid-template-columns: 212px minmax(0, 1fr);
+  }
+  .launch-grid {
+    gap: 20px;
+    grid-template-columns: minmax(0, 1.02fr) minmax(320px, 0.98fr);
+  }
+  .black-hole-stage {
+    min-height: 380px;
+  }
+  .play-btn {
+    height: 54px;
+    padding: 0 24px 0 18px;
+    font-size: 14px;
+  }
+  .launch-actions .btn.btn-lg {
+    height: 46px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .versions-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .virtual-head,
+  .v-version-row {
+    grid-template-columns: minmax(0, 1.25fr) 112px 118px auto;
+  }
+  .virtual-head > :nth-child(4),
+  .v-version-row > :nth-child(4) {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .instances-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-panel {
+    min-height: 0;
+  }
+  .launch-lower {
+    gap: 28px;
+  }
+  .mod-stats span[title='Отслеживания'] {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .launch-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hole-col {
+    order: -1;
+  }
+  .black-hole-stage {
+    min-height: 300px;
+    margin: 0 0 6px;
+  }
+  .ansi-stack {
+    font-size: clamp(5.6px, 1.2vw, 11px);
+  }
+  .onboarding-hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .onboarding-hero .black-hole-stage {
+    order: -1;
+    min-height: 280px;
+  }
+  .launch-lower {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+    margin-top: 36px;
+  }
+}
+
+@media (max-width: 860px) {
+  .app-shell,
+  .app-shell.rail-expanded {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .titlebar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .titlebar-brand {
+    padding-left: 16px;
+    gap: 5px;
+  }
+  .main {
+    margin: 0 8px 8px 0;
+    border-radius: 20px;
+  }
+  .main-scrollbar {
+    margin: 20px 11px 28px 0;
+  }
+  .win-btn {
+    width: 32px;
+    height: 30px;
+  }
+  .win-controls {
+    padding-right: 6px;
+  }
+  .rail-toggle,
+  .nav-item .nav-label,
+  .nav-item .nav-count,
+  .rail-quick-wrap,
+  .active-instance .ai-body,
+  .account-body,
+  .account-chevron {
+    display: none;
+  }
+  .rail {
+    padding: 16px 14px 14px;
+  }
+  .nav-item,
+  .app-shell.rail-expanded .nav-item {
+    gap: 0;
+    padding: 0 14px;
+  }
+  .active-instance,
+  .app-shell.rail-expanded .active-instance,
+  .account-chip,
+  .app-shell.rail-expanded .account-chip {
+    gap: 0;
+    padding: 5px;
+  }
+  .account-current {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+  .account-current-body {
+    flex: 1 1 90px;
+    min-width: 0;
+  }
+  .view {
+    padding: 22px 18px 44px;
+  }
+  .loader-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .form-row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .drawer {
+    width: 100vw;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .versions-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .black-hole-stage {
+    min-height: 260px;
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-panel {
+    padding: 20px 16px;
+  }
+  .mod-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 10px 12px 10px 10px;
+  }
+  .mod-stats {
+    display: none;
+  }
+  .drawer-scroll {
+    padding: 22px 18px;
+  }
+  .drawer-foot {
+    padding: 14px 18px 16px;
+  }
+  .modal {
+    padding: 22px 18px 20px;
+  }
+  .overlay {
+    padding: 14px;
+  }
+  .instance-name {
+    font-size: 28px;
+  }
+  .launch-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .pick-instance .pi-side {
+    display: none;
+  }
+  .virtual-head,
+  .v-version-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .virtual-head > :nth-child(2),
+  .virtual-head > :nth-child(3),
+  .v-version-row > :nth-child(2),
+  .v-version-row > :nth-child(3) {
+    display: none;
+  }
+  .settings-layout {
+    gap: 18px;
+  }
+  .settings-window {
+    padding: 22px 20px 24px;
+    border-radius: 22px;
+  }
+  .settings-window-head {
+    margin-bottom: 22px;
+  }
+  .pref-row {
+    gap: 12px;
+    margin: 0 -10px;
+    padding: 10px;
+  }
+  .style-row {
+    flex-wrap: wrap;
+  }
+  .style-row .style-picker {
+    width: 100%;
+  }
+  .style-row .style-picker-btn {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .browse-bar {
+    align-items: stretch;
+  }
+  .versions-toolbar .seg {
+    border-radius: 20px;
+  }
+  .seg .seg-btn {
+    padding: 0 11px;
+  }
+  .subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    border-radius: 22px;
+  }
+  .search-shell {
+    flex-basis: 100%;
+  }
+  .filter-group {
+    width: 100%;
+  }
+  .chip-select,
+  .chip-select select {
+    width: 100%;
+  }
+  .scope-line {
+    align-items: flex-start;
+  }
+  .target-select {
+    width: 100%;
+  }
+  .target-select > span {
+    flex: 0 0 auto;
+  }
+  .target-select select,
+  .target-select .target-picker {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+}

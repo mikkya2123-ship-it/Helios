@@ -613,7 +613,7 @@ function bootstrap() {
         }
       : { loggedIn: false, kind: '', name: '', uuid: '', offline: false, ownsLicense: false, sessionExpiresAt: null, rememberedName: null, rememberedKind: null },
     running: [...store.running.entries()].map(([instanceId, r]) => ({ instanceId, pid: r.pid, startedAt: r.startedAt })),
-    launcherVersion: '1.0.1',
+    launcherVersion: '1.0.2',
     sharedDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios\\shared',
     baseDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios',
     platform: 'windows-x64',
@@ -931,8 +931,8 @@ const handlers = {
       configured: true,
       isDefaultRepo: !store.settings.updateRepo,
       repo,
-      currentVersion: '1.0.1',
-      latestVersion: '1.0.1',
+      currentVersion: '1.0.2',
+      latestVersion: '1.0.2',
       hasUpdate: false,
     };
   },

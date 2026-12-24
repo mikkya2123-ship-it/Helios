@@ -2,13 +2,25 @@ import { icon } from '../icons.js';
 import { esc, normalizeError, fmtDate, fmtBytes } from '../ui.js';
 import { openModal } from '../modals.js';
 
-export const APP_DISPLAY_VERSION = '1.0.1';
+export const APP_DISPLAY_VERSION = '1.0.2';
 const DEFAULT_UPDATE_REPO = 'mikkya2123-ship-it/Helios-Releases';
 
 export const CHANGELOG = [
   {
-    version: '1.0.1',
+    version: '1.0.2',
     tag: 'Текущая версия',
+    title: 'Новая минималистичная иконка приложения',
+    sections: [
+      {
+        heading: 'Обновлено',
+        items: [
+          'Новая векторная иконка Helios — изометрический куб с затмением — во всех размерах для Windows (панель задач, окно, ярлык и установщик).',
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.0.1',
     title: 'Исправления Forge 1.12.2, зависимостей и автопочинки',
     sections: [
       {

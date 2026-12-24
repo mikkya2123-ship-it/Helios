@@ -331,6 +331,11 @@ svg text {
   color: var(--text);
 }
 
+.win-btn:focus-visible {
+  outline: 1px solid rgba(244, 242, 236, 0.32);
+  outline-offset: -2px;
+}
+
 .win-btn.close:hover {
   background: #a84742;
   color: #fff;

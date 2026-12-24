@@ -613,7 +613,7 @@ function bootstrap() {
         }
       : { loggedIn: false, kind: '', name: '', uuid: '', offline: false, ownsLicense: false, sessionExpiresAt: null, rememberedName: null, rememberedKind: null },
     running: [...store.running.entries()].map(([instanceId, r]) => ({ instanceId, pid: r.pid, startedAt: r.startedAt })),
-    launcherVersion: '1.0.0',
+    launcherVersion: '1.0.1',
     sharedDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios\\shared',
     baseDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios',
     platform: 'windows-x64',
@@ -931,8 +931,8 @@ const handlers = {
       configured: true,
       isDefaultRepo: !store.settings.updateRepo,
       repo,
-      currentVersion: '1.0.0',
-      latestVersion: '1.0.0',
+      currentVersion: '1.0.1',
+      latestVersion: '1.0.1',
       hasUpdate: false,
     };
   },
@@ -956,8 +956,8 @@ const handlers = {
           title: 'Не хватает мода Fabric API',
           summary: 'Один или несколько модов просят библиотеку Fabric API, но она не установлена (демо-диагностика).',
           detail: 'Установите Fabric API через SolsticeMods.',
-          fixKind: 'search_mod',
-          fixLabel: 'Найти Fabric API',
+          fixKind: 'install_mod',
+          fixLabel: 'Исправить автоматически (поставить Fabric API)',
           fixPayload: 'fabric-api',
         },
       ],
@@ -978,6 +978,9 @@ const handlers = {
   },
   async install_preset_mods({ presets }) {
     return { installed: presets || [], skipped: [] };
+  },
+  async auto_install_missing_mod({ instanceId, slug }) {
+    return { installed: [slug], mods: (store.mods[instanceId] || []).slice() };
   },
   async list_worlds() {
     return [

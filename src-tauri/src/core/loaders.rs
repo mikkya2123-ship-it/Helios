@@ -335,6 +335,97 @@ fn hide_console(cmd: &mut tokio::process::Command) {
 #[cfg(not(windows))]
 fn hide_console(_cmd: &mut tokio::process::Command) {}
 
+#[derive(Clone, Debug)]
+pub struct InstallerLibJob {
+    pub url: String,
+    pub dest: PathBuf,
+    pub size: Option<u64>,
+    pub sha1: Option<String>,
+    pub label: String,
+}
+
+fn collect_lib_jobs_from_json(
+    paths: &Paths,
+    json: &Value,
+    jobs: &mut Vec<InstallerLibJob>,
+    seen: &mut HashSet<PathBuf>,
+) {
+    let arrays = [
+        json.get("libraries").and_then(|v| v.as_array()),
+        json.get("versionInfo")
+            .and_then(|v| v.get("libraries"))
+            .and_then(|v| v.as_array()),
+    ];
+    let lib_root = paths.libraries_dir();
+    for arr in arrays.into_iter().flatten() {
+        for lib in arr {
+            let name = lib.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let Some(art) = lib.get("downloads").and_then(|d| d.get("artifact")) else {
+                continue;
+            };
+            let raw_url = art.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
+            if raw_url.is_empty() || !raw_url.starts_with("https://") {
+                continue;
+            }
+            let raw_path = art.get("path").and_then(|v| v.as_str()).unwrap_or("").trim();
+            if raw_path.is_empty() || raw_path.contains(':') {
+                continue;
+            }
+            let Ok(dest) = paths.safe_relative(&lib_root, &raw_path.replace('\\', "/")) else {
+                continue;
+            };
+            if !seen.insert(dest.clone()) {
+                continue;
+            }
+            let size = art.get("size").and_then(|v| v.as_u64()).filter(|&s| s > 0);
+            let sha1 = art
+                .get("sha1")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                .map(|s| s.to_string());
+            jobs.push(InstallerLibJob {
+                url: raw_url.to_string(),
+                dest,
+                size,
+                sha1,
+                label: if name.is_empty() {
+                    raw_path.to_string()
+                } else {
+                    name.to_string()
+                },
+            });
+        }
+    }
+}
+
+/// Extracts downloadable library metadata from a Forge/NeoForge installer JAR so Helios can
+/// pre-fetch them with modern TLS and retries before invoking ancient Java 8 runtimes.
+pub fn extract_installer_library_jobs(paths: &Paths, installer_jar: &Path) -> Vec<InstallerLibJob> {
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(installer_jar) else {
+        return Vec::new();
+    };
+    let Ok(mut archive) = zip::ZipArchive::new(file) else {
+        return Vec::new();
+    };
+    let mut jobs = Vec::new();
+    let mut seen = HashSet::new();
+    for entry_name in ["install_profile.json", "version.json"] {
+        let Ok(entry) = archive.by_name(entry_name) else {
+            continue;
+        };
+        let mut text = String::new();
+        if entry.take(8 * 1024 * 1024).read_to_string(&mut text).is_err() {
+            continue;
+        }
+        if let Ok(json) = serde_json::from_str::<Value>(&text) {
+            collect_lib_jobs_from_json(paths, &json, &mut jobs, &mut seen);
+        }
+    }
+    jobs
+}
+
 /// Runs a Forge/NeoForge installer in headless client mode into the shared directory.
 pub async fn run_installer(
     java_exe: &Path,
@@ -348,26 +439,46 @@ pub async fn run_installer(
     if !profiles.exists() {
         std::fs::write(&profiles, "{\"profiles\":{},\"selectedProfile\":\"\",\"version\":3}")?;
     }
-    progress.stage("loader", &format!("Установка {label} (это может занять пару минут)…"), 0);
-    let mut cmd = tokio::process::Command::new(java_exe);
-    cmd.arg("-Djava.awt.headless=true")
-        .arg("-jar")
-        .arg(installer_jar)
-        .arg("--installClient")
-        .arg(shared_dir)
-        .current_dir(shared_dir)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    hide_console(&mut cmd);
-    let output = tokio::time::timeout(std::time::Duration::from_secs(600), cmd.output())
-        .await
-        .map_err(|_| AppError::msg(format!("Установщик {label} превысил лимит ожидания (10 мин)")))?
-        .map_err(|e| AppError::msg(format!("Не удалось запустить установщик {label}: {e}")))?;
-    if !output.status.success() {
+    let mut last_err = String::new();
+    for attempt in 1..=2 {
+        progress.stage(
+            "loader",
+            &if attempt == 1 {
+                format!("Установка {label} (это может занять пару минут)…")
+            } else {
+                format!("Повторная попытка установки {label}…")
+            },
+            0,
+        );
+        let mut cmd = tokio::process::Command::new(java_exe);
+        cmd.arg("-Djava.awt.headless=true")
+            .arg("-Djava.net.preferIPv4Stack=true")
+            .arg("-Dsun.net.client.defaultConnectTimeout=15000")
+            .arg("-Dsun.net.client.defaultReadTimeout=30000")
+            .arg("-jar")
+            .arg(installer_jar)
+            .arg("--installClient")
+            .arg(shared_dir)
+            .current_dir(shared_dir)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        hide_console(&mut cmd);
+        let output = tokio::time::timeout(std::time::Duration::from_secs(600), cmd.output())
+            .await
+            .map_err(|_| AppError::msg(format!("Установщик {label} превысил лимит ожидания (10 мин)")))?
+            .map_err(|e| AppError::msg(format!("Не удалось запустить установщик {label}: {e}")))?;
+        if output.status.success() {
+            return Ok(());
+        }
         let mut text = String::from_utf8_lossy(&output.stdout).to_string();
         text.push('\n');
         text.push_str(&String::from_utf8_lossy(&output.stderr));
+        let lower = text.to_ascii_lowercase();
+        let transient_net = lower.contains("sockettimeoutexception")
+            || lower.contains("read timed out")
+            || lower.contains("failed to establish connection")
+            || lower.contains("failed to download");
         let tail: String = text
             .lines()
             .filter(|l| !l.trim().is_empty())
@@ -378,15 +489,64 @@ pub async fn run_installer(
             .rev()
             .collect::<Vec<_>>()
             .join("\n");
-        return Err(AppError::msg(format!(
+        last_err = format!(
             "Установщик {label} завершился с ошибкой (код {:?}).\n{}",
             output.status.code(),
             tail
-        )));
+        );
+        if !transient_net || attempt == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
-    Ok(())
+    Err(AppError::msg(last_err))
 }
 
 pub fn installer_jar_path(paths: &Paths, filename: &str) -> PathBuf {
     paths.installer_cache_dir().join(filename)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collects_installer_libraries_from_json() {
+        let base = std::env::temp_dir().join(format!("helios-forge-lib-{}", uuid::Uuid::new_v4()));
+        let paths = Paths::new(base.clone());
+        let json: Value = serde_json::from_str(
+            r#"{
+              "libraries": [
+                {
+                  "name": "net.minecraft:launchwrapper:1.12",
+                  "downloads": {
+                    "artifact": {
+                      "path": "net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar",
+                      "url": "https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar",
+                      "sha1": "111e7bea9c968cdb3d06ef4632bf7ff0824d0f36",
+                      "size": 32999
+                    }
+                  }
+                },
+                {
+                  "name": "net.minecraftforge:forge:1.12.2-14.23.5.2864",
+                  "downloads": {
+                    "artifact": {
+                      "path": "net/minecraftforge/forge/1.12.2-14.23.5.2864/forge-1.12.2-14.23.5.2864.jar",
+                      "url": ""
+                    }
+                  }
+                }
+              ]
+            }"#,
+        )
+        .unwrap();
+        let mut jobs = Vec::new();
+        let mut seen = HashSet::new();
+        collect_lib_jobs_from_json(&paths, &json, &mut jobs, &mut seen);
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].label, "net.minecraft:launchwrapper:1.12");
+        assert_eq!(jobs[0].size, Some(32999));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

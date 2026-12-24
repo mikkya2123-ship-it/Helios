@@ -39,6 +39,13 @@ export async function openCrashModal(ctx, instanceId, exitCode = null) {
       return;
     }
 
+    const relaunchBtn = event.target.closest('[data-relaunch-after-fix]');
+    if (relaunchBtn) {
+      ctx.closeModal();
+      void ctx.launchInstance(inst.id);
+      return;
+    }
+
     const fixBtn = event.target.closest('[data-fix-kind]');
     if (!fixBtn) return;
     const kind = fixBtn.dataset.fixKind;
@@ -74,6 +81,45 @@ export async function openCrashModal(ctx, instanceId, exitCode = null) {
       } catch (error) {
         fixBtn.disabled = false;
         ctx.toast(normalizeError(error), 'error');
+      }
+      return;
+    }
+
+    if (kind === 'install_mod') {
+      const orig = fixBtn.innerHTML;
+      fixBtn.disabled = true;
+      fixBtn.innerHTML = `${icon('refresh', 13, 'spin')} Устанавливаем «${esc(payload)}»…`;
+      try {
+        const res = await ctx.api.invoke('auto_install_missing_mod', {
+          instanceId: inst.id,
+          slug: payload,
+          taskId: `autofix-${Date.now()}`,
+        });
+        const list = Array.isArray(res?.mods) ? res.mods : [];
+        ctx.state.installedMods.set(inst.id, list);
+        ctx.notifyModsChanged(inst.id, list);
+        const installedNames = Array.isArray(res?.installed) && res.installed.length ? res.installed.join(', ') : payload;
+        const card = fixBtn.closest('.crash-issue');
+        if (card) {
+          card.className = 'crash-issue is-fixed';
+          card.innerHTML = `<div class="crash-issue-icon">${icon('check', 18)}</div>
+            <div class="crash-issue-body">
+              <h3>Исправлено автоматически!</h3>
+              <p class="crash-summary">Установлено: <strong>${esc(installedNames)}</strong>. Можно запускать игру снова.</p>
+              <div class="crash-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-relaunch-after-fix>${icon('play', 13)} Запустить игру</button>
+              </div>
+            </div>`;
+        }
+        ctx.toast(`Установлено: ${installedNames}.`, 'success', 5200);
+      } catch (error) {
+        if (fixBtn.isConnected) {
+          fixBtn.disabled = false;
+          fixBtn.innerHTML = `${icon('search', 13)} Найти «${esc(payload)}» вручную`;
+          fixBtn.dataset.fixKind = 'search_mod';
+        }
+        ctx.toast(`Не удалось поставить автоматически: ${normalizeError(error)}`, 'error', 6500);
+        void orig;
       }
       return;
     }

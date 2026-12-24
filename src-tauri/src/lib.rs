@@ -1294,9 +1294,9 @@ async fn install_mod(
     version_id: String,
     task_id: String,
 ) -> Result<Vec<InstalledMod>, String> {
-    if state.find_instance(&instance_id).is_none() {
-        return Err("Сначала выберите инстанс, в который установить мод".into());
-    }
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Сначала выберите инстанс, в который установить мод".to_string())?;
     if state.is_running(&instance_id) {
         return Err("Закройте игру перед установкой модов в этот инстанс".into());
     }
@@ -1304,11 +1304,49 @@ async fn install_mod(
         return Err("Подождите завершения текущей операции с инстансом".into());
     }
     let progress = progress_for(&app, &task_id);
-    match modrinth::install_mod(&state.paths, &instance_id, &project_id, &version_id, &progress).await {
+    match modrinth::install_mod_with_deps(&state.paths, &inst, &project_id, &version_id, &progress).await {
         Ok(_) => Ok(modrinth::read_installed_mods(&state.paths, &instance_id)),
         Err(e) => {
             let message = e.to_string();
             progress.fail("Установка не удалась", &message);
+            Err(message)
+        }
+    }
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct AutoFixModOutcome {
+    installed: Vec<String>,
+    mods: Vec<InstalledMod>,
+}
+
+#[tauri::command]
+async fn auto_install_missing_mod(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    instance_id: String,
+    slug: String,
+    task_id: String,
+) -> Result<AutoFixModOutcome, String> {
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    if state.is_running(&instance_id) {
+        return Err("Закройте игру перед установкой недостающего мода".into());
+    }
+    if state.runtime.lock().map(|g| g.launching.contains(&instance_id) || g.busy.contains(&instance_id)).unwrap_or(false) {
+        return Err("Подождите завершения текущей операции с инстансом".into());
+    }
+    let progress = progress_for(&app, &task_id);
+    match modrinth::resolve_and_install_missing_mod(&state.paths, &inst, &slug, &progress).await {
+        Ok(installed) => Ok(AutoFixModOutcome {
+            installed,
+            mods: modrinth::read_installed_mods(&state.paths, &instance_id),
+        }),
+        Err(e) => {
+            let message = e.to_string();
+            progress.fail("Автоисправление не удалось", &message);
             Err(message)
         }
     }
@@ -2201,6 +2239,7 @@ pub fn run() {
             modrinth_project,
             modrinth_versions,
             install_mod,
+            auto_install_missing_mod,
             list_instance_mods,
             remove_mod,
             get_modpack_meta,

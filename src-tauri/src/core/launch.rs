@@ -336,6 +336,13 @@ pub fn build_launch_plan(
     if !has_library_path {
         jvm_args.push(format!("-Djava.library.path={}", natives_dir.display()));
     }
+    let has_classpath = jvm_args
+        .iter()
+        .any(|a| a == "-cp" || a == "-classpath");
+    if !has_classpath {
+        jvm_args.push("-cp".to_string());
+        jvm_args.push("${classpath}".to_string());
+    }
 
     let mut game_args: Vec<String> = if let Some(legacy) = &resolved.minecraft_arguments {
         if legacy.trim().is_empty() {
@@ -479,4 +486,73 @@ pub fn spawn_game(plan: &LaunchPlan) -> AppResult<tokio::process::Child> {
 #[allow(dead_code)]
 pub fn xml_versions_for_test(xml: &str) -> Vec<String> {
     extract_xml_values(xml, "version")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::models::{Instance, Session};
+    use crate::core::versions::ResolvedVersion;
+    use uuid::Uuid;
+
+    #[test]
+    fn legacy_version_without_jvm_args_still_gets_classpath_and_natives() {
+        let base = std::env::temp_dir().join(format!("helios-launch-legacy-{}", Uuid::new_v4()));
+        let paths = Paths::new(base.clone());
+        let natives = paths.natives_dir("1.12.2-forge-14.23.5.2864");
+        std::fs::create_dir_all(&natives).unwrap();
+        let jar = paths.client_jar("1.12.2");
+        std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
+        std::fs::write(&jar, b"jar").unwrap();
+
+        let inst = Instance {
+            id: "test-inst".into(),
+            name: "Проверка".into(),
+            avatar: "default".into(),
+            version_id: "1.12.2".into(),
+            loader: "forge".into(),
+            loader_version: Some("14.23.5.2864".into()),
+            resolved_version_id: Some("1.12.2-forge-14.23.5.2864".into()),
+            memory_mb: 2048,
+            created_at: String::new(),
+            last_played: None,
+            playtime_secs: 0,
+            launch_count: 0,
+            skin_id: None,
+            optimize_jvm: false,
+            custom_jvm_args: vec![],
+            resolution: None,
+            notes: String::new(),
+        };
+        let resolved = ResolvedVersion {
+            id: "1.12.2-forge-14.23.5.2864".into(),
+            kind: "release".into(),
+            main_class: "net.minecraft.launchwrapper.Launch".into(),
+            assets: "1.12".into(),
+            asset_index: None,
+            libraries: vec![],
+            arguments_game: vec![],
+            arguments_jvm: vec![],
+            minecraft_arguments: Some("--username ${auth_player_name}".into()),
+            java_version: None,
+            logging: None,
+            client: None,
+            jar_version_id: "1.12.2".into(),
+            release_time: None,
+        };
+        let java = JavaRuntime {
+            java_exe: PathBuf::from("java.exe"),
+            home: PathBuf::from("."),
+            major: 8,
+            component: "jre-legacy".into(),
+        };
+        let session = Session::offline("Player", "00000000000030008000000000000000");
+
+        let plan = build_launch_plan(&paths, &inst, &resolved, &java, &session, &[], None).unwrap();
+        let cp_idx = plan.args.iter().position(|a| a == "-cp").expect("-cp flag must be present");
+        assert!(plan.args[cp_idx + 1].contains("1.12.2.jar"));
+        assert!(plan.args.iter().any(|a| a.starts_with("-Djava.library.path=")));
+        assert!(plan.args.iter().any(|a| a == "net.minecraft.launchwrapper.Launch"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

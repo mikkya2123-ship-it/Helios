@@ -3,8 +3,9 @@ use crate::core::http::{download_verified, get_text, HashKind};
 use crate::core::java::{resolve_java, JavaRuntime};
 use crate::core::launch::{needs_java_native_subdir, rules_allow};
 use crate::core::loaders::{
-    find_installed_loader_version, get_loader_versions, install_fabric_like_profile,
-    installer_jar_path, neoforge_installer_url, forge_installer_url, run_installer,
+    extract_installer_library_jobs, find_installed_loader_version, forge_installer_url,
+    get_loader_versions, install_fabric_like_profile, installer_jar_path, neoforge_installer_url,
+    run_installer,
 };
 use crate::core::models::Instance;
 use crate::core::paths::{sanitize_filename, Paths};
@@ -512,6 +513,33 @@ async fn ensure_loader_profile(
                     "Не удалось скачать установщик {label} {loader_version}: {e}"
                 ))
             })?;
+            // Pre-fetch installer libraries with reqwest (modern TLS + retries) so legacy Java 8
+            // inside Forge 1.12.2 doesn't time out during SSL handshakes.
+            let jar_clone = jar.clone();
+            let paths_clone = paths.clone();
+            let lib_jobs = tokio::task::spawn_blocking(move || {
+                extract_installer_library_jobs(&paths_clone, &jar_clone)
+            })
+            .await
+            .unwrap_or_default();
+            if !lib_jobs.is_empty() {
+                let total_bytes: u64 = lib_jobs.iter().fold(0u64, |acc, j| acc.saturating_add(j.size.unwrap_or(1)));
+                progress.stage(
+                    "loader",
+                    &format!("Предзагрузка библиотек {label} ({})…", lib_jobs.len()),
+                    total_bytes,
+                );
+                let mut prefetch = stream::iter(lib_jobs)
+                    .map(|job| async move {
+                        let hash = job.sha1.as_deref().map(|h| (h, HashKind::Sha1));
+                        let _ = download_verified(&job.url, &job.dest, job.size, hash).await;
+                        job.size.unwrap_or(1)
+                    })
+                    .buffer_unordered(12);
+                while let Some(amount) = prefetch.next().await {
+                    progress.advance(amount);
+                }
+            }
             run_installer(
                 &java.java_exe,
                 &jar,

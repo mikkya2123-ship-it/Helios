@@ -562,6 +562,15 @@
   background: rgba(217, 199, 163, 0.08);
 }
 
+.crash-issue.is-fixed {
+  border-left-color: var(--ok);
+  background: rgba(181, 208, 184, 0.1);
+}
+
+.crash-issue.is-fixed .crash-issue-icon {
+  color: var(--ok);
+}
+
 .crash-issue-icon {
   color: var(--soft);
   padding-top: 2px;

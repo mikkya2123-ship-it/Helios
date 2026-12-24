@@ -193,6 +193,7 @@ function renderTitlebar() {
     controls.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-win]');
       if (!btn) return;
+      if (btn.dataset.win === 'minimize') btn.blur();
       invoke('window_control', { action: btn.dataset.win }).catch(() => {});
     });
   }

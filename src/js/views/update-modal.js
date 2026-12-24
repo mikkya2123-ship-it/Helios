@@ -2,13 +2,29 @@ import { icon } from '../icons.js';
 import { esc, normalizeError, fmtDate, fmtBytes } from '../ui.js';
 import { openModal } from '../modals.js';
 
-export const APP_DISPLAY_VERSION = '1.0';
+export const APP_DISPLAY_VERSION = '1.0.1';
 const DEFAULT_UPDATE_REPO = 'mikkya2123-ship-it/Helios-Releases';
 
 export const CHANGELOG = [
   {
-    version: '1.0',
+    version: '1.0.1',
     tag: 'Текущая версия',
+    title: 'Исправления Forge 1.12.2, зависимостей и автопочинки',
+    sections: [
+      {
+        heading: 'Исправления',
+        items: [
+          'Предзагрузка библиотек Forge/NeoForge до запуска установщика — Forge 1.12.2 больше не падает по таймауту TLS на Java 8.',
+          'Исправлен запуск старых версий Minecraft (≤ 1.12.2): добавлен отсутствовавший -cp ${classpath} для launchwrapper.',
+          'Установка модов, пресетов и автопочинка теперь рекурсивно доустанавливают все обязательные зависимости.',
+          'Разбор вылетов определяет отсутствие главного класса и популярные библиотеки (MixinBooter, Fabric API, Cloth Config, Architectury API, GeckoLib, Curios, Fabric Language Kotlin) с кнопкой автоматической установки.',
+          'Убран остаточный фокус на кнопке сворачивания окна.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.0',
     title: 'Крупный релиз Helios',
     sections: [
       {

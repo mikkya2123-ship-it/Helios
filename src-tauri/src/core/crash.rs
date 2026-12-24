@@ -173,60 +173,92 @@ pub fn analyze_text(text: &str, source_name: &str, source_kind: &str) -> CrashAn
         });
     }
 
-    // 2. Missing Fabric API / required mods
-    if lower.contains("fabric-api")
+    // 2. Missing Fabric API / MixinBooter / known class dependencies / required mods
+    let mut found_missing_mod = false;
+    let known_class_deps: &[(&str, &str, &str, &str)] = &[
+        ("zone/rong/mixinbooter", "mixinbooter", "MixinBooter", "Мод для Forge 1.12.2 требует библиотеку MixinBooter (используется EntityCulling и другими модами с Mixin)."),
+        ("me/shedaniel/cloth", "cloth-config", "Cloth Config", "Один из модов требует библиотеку Cloth Config."),
+        ("dev/architectury", "architectury-api", "Architectury API", "Один из модов требует библиотеку Architectury API."),
+        ("software/bernie/geckolib", "geckolib", "GeckoLib", "Один из модов требует библиотеку анимаций GeckoLib."),
+        ("top/theillusivec4/curios", "curios", "Curios API", "Один из модов требует библиотеку Curios API."),
+        ("net/fabricmc/fabric/api", "fabric-api", "Fabric API", "Один из модов требует библиотеку Fabric API."),
+        ("net/fabricmc/language/kotlin", "fabric-language-kotlin", "Fabric Language Kotlin", "Один из модов требует библиотеку Fabric Language Kotlin."),
+    ];
+    for (pattern, slug, title, summary) in known_class_deps {
+        if lower.contains(pattern) {
+            found_missing_mod = true;
+            push_issue(CrashIssue {
+                id: format!("missing-mod-{slug}"),
+                severity: "critical".into(),
+                title: format!("Не хватает мода {title}"),
+                summary: (*summary).into(),
+                detail: format!("Нажмите кнопку ниже — Helios сам скачает и установит {title} вместе со всеми нужными зависимостями."),
+                fix_kind: Some("install_mod".into()),
+                fix_label: Some(format!("Исправить автоматически (поставить {title})")),
+                fix_payload: Some((*slug).into()),
+            });
+        }
+    }
+
+    if !found_missing_mod
+        && lower.contains("fabric-api")
         && (lower.contains("could not find")
             || lower.contains("requires")
             || lower.contains("missing")
             || lower.contains("not installed"))
     {
+        found_missing_mod = true;
         push_issue(CrashIssue {
             id: "missing-fabric-api".into(),
             severity: "critical".into(),
             title: "Не хватает мода Fabric API".into(),
             summary: "Один или несколько модов просят библиотеку Fabric API, но она не установлена в эту сборку.".into(),
-            detail: "Установите Fabric API той же версии Minecraft через SolsticeMods.".into(),
-            fix_kind: Some("search_mod".into()),
-            fix_label: Some("Найти Fabric API".into()),
+            detail: "Нажмите кнопку ниже — Helios сам установит Fabric API под версию игры.".into(),
+            fix_kind: Some("install_mod".into()),
+            fix_label: Some("Исправить автоматически (поставить Fabric API)".into()),
             fix_payload: Some("fabric-api".into()),
         });
-    } else if let Some(caps) = re_fabric_missing().captures(text) {
-        let candidate = clean_mod_slug(&caps[1]);
-        if !candidate.is_empty()
-            && !matches!(
-                candidate.to_ascii_lowercase().as_str(),
-                "java" | "minecraft" | "fabricloader" | "forge" | "neoforge" | "quilt_loader" | "the" | "a" | "any"
-            )
-        {
-            push_issue(CrashIssue {
-                id: format!("missing-mod-{}", candidate.to_ascii_lowercase()),
-                severity: "critical".into(),
-                title: format!("Похоже, не хватает мода «{candidate}»"),
-                summary: format!("Один из установленных модов требует зависимость «{candidate}», которой нет в папке mods."),
-                detail: "Откройте SolsticeMods и установите совместимую версию этого мода.".into(),
-                fix_kind: Some("search_mod".into()),
-                fix_label: Some(format!("Найти «{candidate}»")),
-                fix_payload: Some(candidate),
-            });
-        }
-    } else if let Some(caps) = re_forge_missing().captures(text) {
-        let dep = clean_mod_slug(&caps[2]);
-        if !dep.is_empty()
-            && !matches!(
-                dep.to_ascii_lowercase().as_str(),
-                "java" | "minecraft" | "forge" | "neoforge" | "fabricloader"
-            )
-        {
-            push_issue(CrashIssue {
-                id: format!("missing-mod-{}", dep.to_ascii_lowercase()),
-                severity: "critical".into(),
-                title: format!("Не хватает зависимости «{dep}»"),
-                summary: format!("Мод «{}» не запускается без мода «{dep}».", clean_mod_slug(&caps[1])),
-                detail: "Найдите и установите этот мод через SolsticeMods под вашу версию игры и загрузчик.".into(),
-                fix_kind: Some("search_mod".into()),
-                fix_label: Some(format!("Найти «{dep}»")),
-                fix_payload: Some(dep),
-            });
+    } else if !found_missing_mod {
+        if let Some(caps) = re_fabric_missing().captures(text) {
+            let candidate = clean_mod_slug(&caps[1]);
+            if !candidate.is_empty()
+                && !matches!(
+                    candidate.to_ascii_lowercase().as_str(),
+                    "java" | "minecraft" | "fabricloader" | "forge" | "neoforge" | "quilt_loader" | "the" | "a" | "any"
+                )
+            {
+                found_missing_mod = true;
+                push_issue(CrashIssue {
+                    id: format!("missing-mod-{}", candidate.to_ascii_lowercase()),
+                    severity: "critical".into(),
+                    title: format!("Похоже, не хватает мода «{candidate}»"),
+                    summary: format!("Один из установленных модов требует зависимость «{candidate}», которой нет в папке mods."),
+                    detail: "Helios может попробовать найти и поставить этот мод вместе с зависимостями автоматически.".into(),
+                    fix_kind: Some("install_mod".into()),
+                    fix_label: Some(format!("Исправить автоматически (поставить «{candidate}»)")),
+                    fix_payload: Some(candidate),
+                });
+            }
+        } else if let Some(caps) = re_forge_missing().captures(text) {
+            let dep = clean_mod_slug(&caps[2]);
+            if !dep.is_empty()
+                && !matches!(
+                    dep.to_ascii_lowercase().as_str(),
+                    "java" | "minecraft" | "forge" | "neoforge" | "fabricloader"
+                )
+            {
+                found_missing_mod = true;
+                push_issue(CrashIssue {
+                    id: format!("missing-mod-{}", dep.to_ascii_lowercase()),
+                    severity: "critical".into(),
+                    title: format!("Не хватает зависимости «{dep}»"),
+                    summary: format!("Мод «{}» не запускается без мода «{dep}».", clean_mod_slug(&caps[1])),
+                    detail: "Helios может автоматически найти и установить этот мод под вашу версию игры и загрузчик.".into(),
+                    fix_kind: Some("install_mod".into()),
+                    fix_label: Some(format!("Исправить автоматически (поставить «{dep}»)")),
+                    fix_payload: Some(dep),
+                });
+            }
         }
     }
 
@@ -326,7 +358,25 @@ pub fn analyze_text(text: &str, source_name: &str, source_kind: &str) -> CrashAn
         });
     }
 
-    // 8. Access violation / native crash
+    // 8. Missing main class / broken classpath or library (only if no specific mod dependency was already diagnosed)
+    if !found_missing_mod
+        && (lower.contains("could not find or load main class")
+            || lower.contains("classnotfoundexception")
+            || lower.contains("noclassdeffounderror"))
+    {
+        push_issue(CrashIssue {
+            id: "missing-class".into(),
+            severity: "critical".into(),
+            title: "Не найдена библиотека или главный класс запуска".into(),
+            summary: "Java не смогла найти нужный класс игры или загрузчика — обычно это повреждённая/недокачанная библиотека или ошибка аргументов запуска.".into(),
+            detail: "Попробуйте обновить Helios до последней версии или заново подготовить сборку.".into(),
+            fix_kind: Some("open_folder".into()),
+            fix_label: Some("Открыть папку сборки".into()),
+            fix_payload: None,
+        });
+    }
+
+    // 9. Access violation / native crash
     drop(push_issue);
     if lower.contains("hs_err_pid") || (lower.contains("exception_access_violation") && issues.is_empty()) {
         if seen_ids.insert("native-crash".into()) {
@@ -434,7 +484,15 @@ mod tests {
     fn diagnoses_missing_fabric_api() {
         let log = "Could not find required mod: sodium requires {fabric-api @ [*]}";
         let res = analyze_text(log, "crash.txt", "crash-report");
-        assert!(res.issues.iter().any(|i| i.id == "missing-fabric-api" && i.fix_payload.as_deref() == Some("fabric-api")));
+        assert!(res.issues.iter().any(|i| i.id == "missing-fabric-api" && i.fix_kind.as_deref() == Some("install_mod") && i.fix_payload.as_deref() == Some("fabric-api")));
+    }
+
+    #[test]
+    fn diagnoses_missing_mixinbooter_with_autofix() {
+        let log = "Caused by: java.lang.NoClassDefFoundError: zone/rong/mixinbooter/IEarlyMixinLoader";
+        let res = analyze_text(log, "latest.log", "log");
+        assert!(res.issues.iter().any(|i| i.id == "missing-mod-mixinbooter" && i.fix_kind.as_deref() == Some("install_mod") && i.fix_payload.as_deref() == Some("mixinbooter")));
+        assert!(!res.issues.iter().any(|i| i.id == "missing-class"));
     }
 
     #[test]
@@ -449,6 +507,6 @@ mod tests {
     fn diagnoses_generic_missing_mod() {
         let log = "Mod create requires fly_wheel 0.6.10 or above";
         let res = analyze_text(log, "crash.txt", "crash-report");
-        assert!(res.issues.iter().any(|i| i.fix_kind.as_deref() == Some("search_mod") && i.fix_payload.as_deref() == Some("fly_wheel")));
+        assert!(res.issues.iter().any(|i| i.fix_kind.as_deref() == Some("install_mod") && i.fix_payload.as_deref() == Some("fly_wheel")));
     }
 }

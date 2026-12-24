@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const LAUNCHER_VERSION: &str = "1.0.0";
+pub const LAUNCHER_VERSION: &str = "1.0.1";
 
 fn default_true() -> bool {
     true

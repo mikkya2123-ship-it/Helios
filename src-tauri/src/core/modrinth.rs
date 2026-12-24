@@ -592,6 +592,190 @@ pub async fn install_mod(
     Ok(record)
 }
 
+/// Installs a mod/shader/resourcepack together with its required Modrinth dependencies (recursive, bounded).
+pub async fn install_mod_with_deps(
+    paths: &Paths,
+    instance: &Instance,
+    project_id: &str,
+    version_id: &str,
+    progress: &Progress,
+) -> AppResult<Vec<String>> {
+    use std::collections::{HashSet, VecDeque};
+
+    let instance_dir = paths.instance_dir(&instance.id);
+    let already_installed: HashSet<String> = read_tracked_mods(&instance_dir)
+        .into_iter()
+        .map(|m| m.project_id.to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut queue: VecDeque<(String, Option<String>, bool)> = VecDeque::new();
+    queue.push_back((project_id.to_string(), Some(version_id.to_string()), true));
+
+    let mut installed_titles: Vec<String> = Vec::new();
+    const MAX_CHAIN: usize = 16;
+
+    while let Some((pid, vid_opt, is_root)) = queue.pop_front() {
+        if installed_titles.len() >= MAX_CHAIN {
+            break;
+        }
+        let pid_key = pid.trim().to_ascii_lowercase();
+        if pid_key.is_empty() || !visited.insert(pid_key.clone()) {
+            continue;
+        }
+        if !is_root && already_installed.contains(&pid_key) {
+            continue;
+        }
+
+        let proj = match project(&pid).await {
+            Ok(p) => p,
+            Err(e) => {
+                if is_root {
+                    return Err(e);
+                }
+                continue;
+            }
+        };
+        let canonical_key = proj.id.to_ascii_lowercase();
+        visited.insert(canonical_key.clone());
+        if !is_root && already_installed.contains(&canonical_key) {
+            continue;
+        }
+
+        let ver = if let Some(vid) = vid_opt {
+            match version_by_id(&vid).await {
+                Ok(v) => v,
+                Err(e) => {
+                    if is_root {
+                        return Err(e);
+                    }
+                    continue;
+                }
+            }
+        } else {
+            let versions = match project_versions(&proj.id, &instance.version_id, &instance.loader, &proj.project_type).await {
+                Ok(v) => v,
+                Err(e) => {
+                    if is_root {
+                        return Err(e);
+                    }
+                    continue;
+                }
+            };
+            let Some(picked) = versions
+                .iter()
+                .find(|v| v.version_type == "release")
+                .or_else(|| versions.first())
+                .cloned()
+            else {
+                if is_root {
+                    return Err(AppError::msg(format!(
+                        "Для «{}» нет версии под {} {}",
+                        proj.title, instance.loader, instance.version_id
+                    )));
+                }
+                continue;
+            };
+            picked
+        };
+
+        // Only recurse into required mod dependencies for mod projects (avoid pulling weird pack types).
+        if proj.project_type == "mod" {
+            for dep in &ver.dependencies {
+                let dep_type = dep.get("dependency_type").and_then(|v| v.as_str()).unwrap_or("");
+                if dep_type != "required" {
+                    continue;
+                }
+                let Some(dep_pid) = dep.get("project_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                let dep_vid = dep
+                    .get("version_id")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string());
+                if !already_installed.contains(&dep_pid.to_ascii_lowercase()) {
+                    // Validate version_id matches loader/mc only loosely by letting install resolve latest if absent.
+                    queue.push_back((dep_pid.to_string(), dep_vid, false));
+                }
+            }
+        }
+
+        if !is_root {
+            progress.stage("mod", &format!("Ставим зависимость «{}»…", proj.title), 0);
+        }
+        match install_mod(paths, &instance.id, &proj.id, &ver.id, progress).await {
+            Ok(rec) => installed_titles.push(rec.title),
+            Err(e) => {
+                if is_root {
+                    return Err(e);
+                }
+            }
+        }
+    }
+
+    progress.done("Установлено");
+    Ok(installed_titles)
+}
+
+/// Resolves a missing mod slug/name from a crash report via Modrinth and installs it with dependencies.
+pub async fn resolve_and_install_missing_mod(
+    paths: &Paths,
+    instance: &Instance,
+    query_or_slug: &str,
+    progress: &Progress,
+) -> AppResult<Vec<String>> {
+    let cleaned = query_or_slug.trim();
+    if cleaned.is_empty() || cleaned.len() > 64 {
+        return Err(AppError::msg("Некорректное имя мода для автоустановки"));
+    }
+    if instance.loader == "vanilla" {
+        return Err(AppError::msg("Ванильный инстанс не поддерживает установку модов"));
+    }
+    progress.stage("mod", &format!("Ищем «{cleaned}» в SolsticeMods…"), 0);
+
+    // 1. Direct slug/id lookup
+    if safe_api_id(cleaned).is_ok() {
+        if let Ok(versions) = project_versions(cleaned, &instance.version_id, &instance.loader, "mod").await {
+            if let Some(ver) = versions.iter().find(|v| v.version_type == "release").or_else(|| versions.first()) {
+                return install_mod_with_deps(paths, instance, cleaned, &ver.id, progress).await;
+            }
+        }
+    }
+
+    // 2. Fallback to Modrinth search for the instance's loader & MC version
+    let search_res = search(cleaned, "mod", &instance.loader, &instance.version_id, "relevance", 0, 6).await?;
+    let needle = cleaned.to_ascii_lowercase();
+    let best = search_res
+        .hits
+        .iter()
+        .find(|h| {
+            h.slug.eq_ignore_ascii_case(&needle)
+                || h.project_id.eq_ignore_ascii_case(&needle)
+                || h.title.eq_ignore_ascii_case(&needle)
+        })
+        .or_else(|| search_res.hits.first())
+        .ok_or_else(|| {
+            AppError::msg(format!(
+                "В SolsticeMods не найден мод «{cleaned}» для {} {}",
+                instance.loader, instance.version_id
+            ))
+        })?;
+    let versions = project_versions(&best.project_id, &instance.version_id, &instance.loader, "mod").await?;
+    let ver = versions
+        .iter()
+        .find(|v| v.version_type == "release")
+        .or_else(|| versions.first())
+        .ok_or_else(|| {
+            AppError::msg(format!(
+                "Для «{}» нет версии под {} {}",
+                best.title, instance.loader, instance.version_id
+            ))
+        })?;
+    install_mod_with_deps(paths, instance, &best.project_id, &ver.id, progress).await
+}
+
 pub async fn remove_mod(
     paths: &Paths,
     instance_id: &str,
@@ -1284,8 +1468,14 @@ pub async fn install_preset_mods(
             skipped.push(label.to_string());
             continue;
         };
-        match install_mod(paths, &instance.id, slug, &ver.id, progress).await {
-            Ok(rec) => installed.push(rec.title),
+        match install_mod_with_deps(paths, instance, slug, &ver.id, progress).await {
+            Ok(titles) => {
+                for t in titles {
+                    if !installed.contains(&t) {
+                        installed.push(t);
+                    }
+                }
+            }
             Err(_) => skipped.push(label.to_string()),
         }
     }

@@ -2,6 +2,7 @@
   "name": "helio",
   "private": true,
   "version": "1.0.2",
+  "license": "GPL-3.0-only",
   "type": "module",
   "description": "Helios — быстрый лаунчер Minecraft: Java Edition с каталогом SolsticeMods",
   "scripts": {

@@ -1360,6 +1360,34 @@ fn list_instance_mods(state: State<'_, AppState>, instance_id: String) -> Result
     Ok(modrinth::read_installed_mods(&state.paths, &instance_id))
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DisableModOutcome {
+    moved_to: String,
+    mods: Vec<InstalledMod>,
+}
+
+#[tauri::command]
+async fn disable_mod(
+    state: State<'_, AppState>,
+    instance_id: String,
+    filename: String,
+) -> Result<DisableModOutcome, String> {
+    state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    if state.is_running(&instance_id) {
+        return Err("Закройте игру перед отключением мода".into());
+    }
+    if state.runtime.lock().map(|g| g.launching.contains(&instance_id) || g.busy.contains(&instance_id)).unwrap_or(false) {
+        return Err("Подождите завершения текущей операции с инстансом".into());
+    }
+    let (moved_to, mods) = modrinth::disable_mod(&state.paths, &instance_id, &filename)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(DisableModOutcome { moved_to, mods })
+}
+
 #[tauri::command]
 async fn remove_mod(
     state: State<'_, AppState>,
@@ -1769,10 +1797,10 @@ fn save_update_repo(state: State<'_, AppState>, repo: String) -> Result<Bootstra
 
 #[tauri::command]
 fn analyze_crash(state: State<'_, AppState>, instance_id: String) -> Result<CrashAnalysis, String> {
-    state
+    let inst = state
         .find_instance(&instance_id)
         .ok_or_else(|| "Инстанс не найден".to_string())?;
-    Ok(crash::analyze_instance_crash(&state.paths, &instance_id))
+    Ok(crash::analyze_instance_crash(&state.paths, &instance_id, &inst.loader))
 }
 
 #[tauri::command]
@@ -2241,6 +2269,7 @@ pub fn run() {
             install_mod,
             auto_install_missing_mod,
             list_instance_mods,
+            disable_mod,
             remove_mod,
             get_modpack_meta,
             install_modpack,

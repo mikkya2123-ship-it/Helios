@@ -537,6 +537,60 @@
   margin-bottom: 14px;
 }
 
+.crash-batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 15px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: rgba(244, 242, 236, 0.07);
+  border: 1px solid rgba(244, 242, 236, 0.14);
+}
+
+.crash-batch-bar.is-done {
+  background: rgba(181, 208, 184, 0.12);
+  border-color: rgba(181, 208, 184, 0.3);
+}
+
+.crash-batch-bar.is-partial {
+  background: rgba(217, 199, 163, 0.1);
+  border-color: rgba(217, 199, 163, 0.28);
+}
+
+.crash-batch-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.crash-batch-bar.is-done .crash-batch-text svg {
+  color: var(--ok);
+}
+
+.crash-batch-bar.is-partial .crash-batch-text svg {
+  color: var(--warm);
+}
+
+.crash-batch-text strong {
+  display: block;
+  font: 600 13.5px/1.25 var(--font-display);
+}
+
+.crash-batch-text span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.crash-batch-bar .btn {
+  flex: 0 0 auto;
+}
+
 .crash-list {
   display: flex;
   flex-direction: column;
@@ -748,6 +802,7 @@ html[data-theme='minecraft'] .backup-row,
 html[data-theme='minecraft'] .shot-card,
 html[data-theme='minecraft'] .preset-card,
 html[data-theme='minecraft'] .crash-issue,
+html[data-theme='minecraft'] .crash-batch-bar,
 html[data-theme='minecraft'] .update-box,
 html[data-theme='minecraft'] .update-repo-details,
 html[data-theme='minecraft'] .mem-preset-btn {
@@ -782,7 +837,18 @@ html[data-theme='newyear'] .preset-card input {
 html[data-theme='newyear'] .stat-pill,
 html[data-theme='newyear'] .server-card,
 html[data-theme='newyear'] .world-row,
-html[data-theme='newyear'] .backup-row {
+html[data-theme='newyear'] .backup-row,
+html[data-theme='newyear'] .crash-batch-bar {
   background: rgba(16, 40, 44, 0.48);
-  border: 1px solid rgba(243, 207, 122, 0.1);
+  border: 1px solid rgba(243, 207, 122, 0.14);
+}
+
+html[data-theme='newyear'] .crash-batch-bar.is-done {
+  background: rgba(112, 196, 152, 0.14);
+  border-color: rgba(145, 224, 180, 0.34);
+}
+
+html[data-theme='newyear'] .crash-batch-bar.is-partial {
+  background: rgba(243, 207, 122, 0.12);
+  border-color: rgba(243, 207, 122, 0.3);
 }

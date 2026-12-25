@@ -2,13 +2,29 @@ import { icon } from '../icons.js';
 import { esc, normalizeError, fmtDate, fmtBytes } from '../ui.js';
 import { openModal } from '../modals.js';
 
-export const APP_DISPLAY_VERSION = '1.0.2';
+export const APP_DISPLAY_VERSION = '1.0.3';
 const DEFAULT_UPDATE_REPO = 'mikkya2123-ship-it/Helios-Releases';
 
 export const CHANGELOG = [
   {
-    version: '1.0.2',
+    version: '1.0.3',
     tag: 'Текущая версия',
+    title: 'Расширенный разбор вылетов и автопочинка модов',
+    sections: [
+      {
+        heading: 'Новое и исправленное',
+        items: [
+          'Анализ сразу объединяет свежие crash-reports, helios-*.log, latest.log и debug.log — ошибки больше не теряются между логами.',
+          'Находит все недостающие и устаревшие моды за раз (до 12) для Fabric, Quilt, Forge 1.7.10–1.20.4 и NeoForge, включая подмодули Fabric API, языковой провайдер kotlinforforge и блок предложений Fabric.',
+          'Пакетное исправление в окне вылета: кнопка «Исправить всё автоматически» по очереди ставит нужные моды, безопасно отключает битые файлы/дубликаты в .helios/disabled_mods и позволяет сразу перезапустить игру.',
+          'Сканирование папки mods/ на повреждённые JAR, моды от другого загрузчика и дубликаты Fabric/Quilt.',
+          'Точный подбор в SolsticeMods (не ставит случайный мод, если нет хорошего совпадения), автопереключение Quilt → Fabric при отсутствии сборки и безопасная замена старых неотслеживаемых дубликатов.',
+        ],
+      },
+    ],
+  },
+  {
+    version: '1.0.2',
     title: 'Новая минималистичная иконка приложения',
     sections: [
       {

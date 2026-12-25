@@ -613,7 +613,7 @@ function bootstrap() {
         }
       : { loggedIn: false, kind: '', name: '', uuid: '', offline: false, ownsLicense: false, sessionExpiresAt: null, rememberedName: null, rememberedKind: null },
     running: [...store.running.entries()].map(([instanceId, r]) => ({ instanceId, pid: r.pid, startedAt: r.startedAt })),
-    launcherVersion: '1.0.2',
+    launcherVersion: '1.0.3',
     sharedDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios\\shared',
     baseDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios',
     platform: 'windows-x64',
@@ -931,8 +931,8 @@ const handlers = {
       configured: true,
       isDefaultRepo: !store.settings.updateRepo,
       repo,
-      currentVersion: '1.0.2',
-      latestVersion: '1.0.2',
+      currentVersion: '1.0.3',
+      latestVersion: '1.0.3',
       hasUpdate: false,
     };
   },
@@ -951,18 +951,32 @@ const handlers = {
       analyzedAt: new Date().toISOString(),
       issues: [
         {
-          id: 'missing-fabric-api',
+          id: 'missing-mod-fabric-api',
           severity: 'critical',
-          title: 'Не хватает мода Fabric API',
-          summary: 'Один или несколько модов просят библиотеку Fabric API, но она не установлена (демо-диагностика).',
-          detail: 'Установите Fabric API через SolsticeMods.',
+          title: 'Не хватает мода «Fabric API»',
+          summary: 'Мод «Sodium» не запускается без «Fabric API».',
+          detail: 'Нажмите кнопку ниже — Helios сам найдёт и поставит «Fabric API» вместе со всеми зависимостями.',
           fixKind: 'install_mod',
-          fixLabel: 'Исправить автоматически (поставить Fabric API)',
+          fixLabel: 'Поставить «Fabric API»',
           fixPayload: 'fabric-api',
         },
+        {
+          id: 'missing-mod-cloth-config',
+          severity: 'critical',
+          title: 'Не хватает мода «Cloth Config»',
+          summary: 'Мод «Better Combat» не запускается без «Cloth Config».',
+          detail: 'Нажмите кнопку ниже — Helios сам найдёт и поставит «Cloth Config» вместе со всеми зависимостями.',
+          fixKind: 'install_mod',
+          fixLabel: 'Поставить «Cloth Config»',
+          fixPayload: 'cloth-config',
+        },
       ],
-      excerpt: 'Could not find required mod: sodium requires {fabric-api @ [*]}',
+      excerpt: "Mod 'Sodium' (sodium) 0.5.8 requires version 0.14.0 or later of fabric-api, which is missing!\nMod 'Better Combat' (bettercombat) 1.8.0 requires any version of cloth-config, which is missing!",
     };
+  },
+  async disable_mod({ instanceId, filename }) {
+    store.mods[instanceId] = (store.mods[instanceId] || []).filter((m) => m.filename !== filename);
+    return { movedTo: filename, mods: (store.mods[instanceId] || []).slice() };
   },
   async check_mod_updates() {
     return [];

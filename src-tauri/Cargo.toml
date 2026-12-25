@@ -1,6 +1,6 @@
 [package]
 name = "helios"
-version = "1.0.2"
+version = "1.0.3"
 license = "GPL-3.0-only"
 description = "Helios — быстрый лаунчер Minecraft: Java Edition с каталогом SolsticeMods"
 authors = ["Helios"]

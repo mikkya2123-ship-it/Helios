@@ -345,6 +345,222 @@ pub async fn project_versions(
     Ok(versions)
 }
 
+/// Fetches compatible versions and falls back `quilt -> fabric` when no native Quilt build exists.
+pub async fn project_versions_with_fallback(
+    project_id: &str,
+    game_version: &str,
+    loader: &str,
+    project_type: &str,
+) -> AppResult<Vec<ModrinthVersion>> {
+    let versions = project_versions(project_id, game_version, loader, project_type).await?;
+    if versions.is_empty()
+        && loader_allowed(project_type)
+        && loader.trim().eq_ignore_ascii_case("quilt")
+    {
+        return project_versions(project_id, game_version, "fabric", project_type).await;
+    }
+    Ok(versions)
+}
+
+fn version_matches_instance(ver: &ModrinthVersion, instance: &Instance, project_type: &str) -> bool {
+    let mc_ok = ver.game_versions.is_empty()
+        || ver
+            .game_versions
+            .iter()
+            .any(|v| v.eq_ignore_ascii_case(&instance.version_id));
+    if !mc_ok {
+        return false;
+    }
+    if !loader_allowed(project_type) || ver.loaders.is_empty() {
+        return true;
+    }
+    let want = instance.loader.trim().to_ascii_lowercase();
+    ver.loaders.iter().any(|l| {
+        let ll = l.to_ascii_lowercase();
+        ll == want || (want == "quilt" && ll == "fabric")
+    })
+}
+
+fn read_fabric_mod_id(jar_path: &std::path::Path) -> Option<String> {
+    let file = std::fs::File::open(jar_path).ok()?;
+    let mut zip = zip::ZipArchive::new(file).ok()?;
+    let entry = zip.by_name("fabric.mod.json").ok()?;
+    let mut raw = String::new();
+    entry.take(64 * 1024).read_to_string(&mut raw).ok()?;
+    let val: Value = serde_json::from_str(&raw).ok()?;
+    val.get("id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty() && s != "minecraft" && s != "fabricloader" && s != "java")
+}
+
+fn move_to_disabled_mods(
+    paths: &Paths,
+    instance_dir: &std::path::Path,
+    filename: &str,
+) -> AppResult<String> {
+    let safe_name = sanitize_filename(filename)?;
+    let src = paths.safe_relative(&instance_dir.join("mods"), &safe_name)?;
+    if !src.is_file() {
+        return Err(AppError::msg(format!("Файл «{safe_name}» не найден в папке mods")));
+    }
+    let disabled_dir = instance_dir.join(".helios").join("disabled_mods");
+    std::fs::create_dir_all(&disabled_dir)?;
+    let mut dest_name = safe_name.clone();
+    let mut dest = disabled_dir.join(&dest_name);
+    if dest.exists() {
+        let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+        if let Some(stem) = safe_name.strip_suffix(".jar") {
+            dest_name = format!("{stem}-{stamp}.jar");
+        } else {
+            dest_name = format!("{safe_name}-{stamp}");
+        }
+        dest = disabled_dir.join(&dest_name);
+    }
+    if std::fs::rename(&src, &dest).is_err() {
+        std::fs::copy(&src, &dest)?;
+        let _ = std::fs::remove_file(&src);
+    }
+    Ok(dest_name)
+}
+
+/// Safely disables a mod by moving it from `mods/` to `.helios/disabled_mods/` (reversible).
+pub async fn disable_mod(
+    paths: &Paths,
+    instance_id: &str,
+    filename: &str,
+) -> AppResult<(String, Vec<InstalledMod>)> {
+    let safe_name = sanitize_filename(filename)?;
+    let instance_dir = paths.instance_dir(instance_id);
+    let paths_clone = paths.clone();
+    let dir_clone = instance_dir.clone();
+    let name_clone = safe_name.clone();
+    let moved_to = tokio::task::spawn_blocking(move || {
+        move_to_disabled_mods(&paths_clone, &dir_clone, &name_clone)
+    })
+    .await
+    .map_err(|e| AppError::msg(format!("Не удалось отключить мод: {e}")))??;
+
+    let mut tracked = read_tracked_mods(&instance_dir);
+    tracked.retain(|m| !(m.project_type == "mod" && m.filename.eq_ignore_ascii_case(&safe_name)));
+    save_installed_mods(&instance_dir, &tracked)?;
+    Ok((moved_to, read_installed_mods(paths, instance_id)))
+}
+
+fn slug_candidates(raw: &str, loader: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |s: String| {
+        let t = s.trim().to_ascii_lowercase();
+        if !t.is_empty() && safe_api_id(&t).is_ok() && !out.iter().any(|x| x == &t) {
+            out.push(t);
+        }
+    };
+
+    let norm = crate::core::crash::normalize_mod_slug(raw);
+    let loader_norm = loader.trim().to_ascii_lowercase();
+
+    // Loader-specific priority aliases
+    if loader_norm == "quilt" && norm == "fabric-api" {
+        push("qsl".into());
+    } else if matches!(loader_norm.as_str(), "forge" | "neoforge") {
+        match norm.as_str() {
+            "fabric-language-kotlin" => push("kotlin-for-forge".into()),
+            "sodium" => push("embeddium".into()),
+            "iris" => push("oculus".into()),
+            "fabric-api" => push("forgified-fabric-api".into()),
+            _ => {}
+        }
+    }
+
+    push(norm.clone());
+    let cleaned = raw
+        .trim()
+        .trim_matches(|c: char| matches!(c, '\'' | '"' | '`' | ',' | ';' | ':' | ')' | '(' | '[' | ']'));
+    let cleaned = cleaned.split('@').next().unwrap_or(cleaned).trim();
+    push(cleaned.to_string());
+    push(cleaned.replace('_', "-"));
+    push(cleaned.replace('-', "_"));
+    push(norm.replace('-', "_"));
+    push(norm.replace('_', "-"));
+    if matches!(loader_norm.as_str(), "forge" | "neoforge") && norm == "lithium" {
+        push("radium".into());
+        push("canary".into());
+    }
+    out
+}
+
+fn normalize_alnum(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+fn score_mod_hit(hit: &ModrinthHit, candidates: &[String], raw_query: &str) -> u32 {
+    let hit_slug = hit.slug.trim().to_ascii_lowercase();
+    let hit_pid = hit.project_id.trim().to_ascii_lowercase();
+    let hit_title = hit.title.trim().to_ascii_lowercase();
+    let hit_slug_alnum = normalize_alnum(&hit_slug);
+    let hit_title_alnum = normalize_alnum(&hit_title);
+    let raw_lower = raw_query.trim().to_ascii_lowercase();
+
+    let mut base: u32 = 0;
+    let all_keys: Vec<String> = candidates
+        .iter()
+        .cloned()
+        .chain(std::iter::once(raw_lower))
+        .collect();
+
+    for key in &all_keys {
+        if key.is_empty() {
+            continue;
+        }
+        let key_alnum = normalize_alnum(key);
+        let score = if hit_slug == *key || hit_pid == *key {
+            100
+        } else if !key_alnum.is_empty() && key_alnum.len() >= 3 && hit_slug_alnum == key_alnum {
+            92
+        } else if hit_title == *key
+            || (!key_alnum.is_empty() && key_alnum.len() >= 3 && hit_title_alnum == key_alnum)
+        {
+            86
+        } else if key.len() >= 4
+            && (hit_slug.starts_with(&format!("{key}-"))
+                || hit_slug.starts_with(&format!("{key}_")))
+        {
+            72
+        } else if key.len() >= 4 && hit_title.starts_with(&format!("{key} ")) {
+            64
+        } else if key.len() >= 5
+            && (hit_slug
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|tok| tok == key)
+                || hit_title
+                    .split(|c: char| !c.is_ascii_alphanumeric())
+                    .any(|tok| tok == key))
+        {
+            56
+        } else {
+            0
+        };
+        if score > base {
+            base = score;
+        }
+    }
+
+    if base < 55 {
+        return 0;
+    }
+
+    let lib_bonus = if hit.categories.iter().any(|c| c.eq_ignore_ascii_case("library")) {
+        4
+    } else {
+        0
+    };
+    let dl_bonus = ((hit.downloads.max(1) as f64).log10() as u32 / 3).min(3);
+    base + lib_bonus + dl_bonus
+}
+
 pub async fn version_by_id(version_id: &str) -> AppResult<ModrinthVersion> {
     let id = safe_api_id(version_id)?;
     let resp = client()
@@ -575,6 +791,52 @@ pub async fn install_mod(
             }
         }
     }
+    // If an untracked older Fabric/Quilt JAR with the exact same mod id is in mods/, move it aside safely
+    // so auto-updating a manually dropped dependency never causes a duplicate-mod crash.
+    if proj.project_type == "mod" {
+        let dest_clone = dest.clone();
+        let target_clone = target_dir.clone();
+        let filename_clone = filename.clone();
+        let paths_clone = paths.clone();
+        let inst_dir_clone = instance_dir.clone();
+        let disabled_old = tokio::task::spawn_blocking(move || -> Vec<String> {
+            let Some(new_mod_id) = read_fabric_mod_id(&dest_clone) else {
+                return Vec::new();
+            };
+            let Ok(entries) = std::fs::read_dir(&target_clone) else {
+                return Vec::new();
+            };
+            let mut moved = Vec::new();
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.eq_ignore_ascii_case(&filename_clone)
+                    || !name.to_ascii_lowercase().ends_with(".jar")
+                {
+                    continue;
+                }
+                if read_fabric_mod_id(&p).as_deref() == Some(new_mod_id.as_str()) {
+                    if move_to_disabled_mods(&paths_clone, &inst_dir_clone, &name).is_ok() {
+                        moved.push(name);
+                    }
+                }
+            }
+            moved
+        })
+        .await
+        .unwrap_or_default();
+        if !disabled_old.is_empty() {
+            mods.retain(|m| {
+                !(m.project_type == "mod"
+                    && disabled_old
+                        .iter()
+                        .any(|d| d.eq_ignore_ascii_case(&m.filename)))
+            });
+        }
+    }
     let record = InstalledMod {
         project_id: proj.id.clone(),
         title: proj.title.clone(),
@@ -644,17 +906,42 @@ pub async fn install_mod_with_deps(
         }
 
         let ver = if let Some(vid) = vid_opt {
-            match version_by_id(&vid).await {
-                Ok(v) => v,
-                Err(e) => {
-                    if is_root {
-                        return Err(e);
-                    }
-                    continue;
+            let fetched = version_by_id(&vid).await;
+            match fetched {
+                Ok(v) if is_root || version_matches_instance(&v, instance, &proj.project_type) => v,
+                Err(e) if is_root => return Err(e),
+                _ => {
+                    let versions = match project_versions_with_fallback(
+                        &proj.id,
+                        &instance.version_id,
+                        &instance.loader,
+                        &proj.project_type,
+                    )
+                    .await
+                    {
+                        Ok(v) => v,
+                        Err(_) => continue,
+                    };
+                    let Some(picked) = versions
+                        .iter()
+                        .find(|v| v.version_type == "release")
+                        .or_else(|| versions.first())
+                        .cloned()
+                    else {
+                        continue;
+                    };
+                    picked
                 }
             }
         } else {
-            let versions = match project_versions(&proj.id, &instance.version_id, &instance.loader, &proj.project_type).await {
+            let versions = match project_versions_with_fallback(
+                &proj.id,
+                &instance.version_id,
+                &instance.loader,
+                &proj.project_type,
+            )
+            .await
+            {
                 Ok(v) => v,
                 Err(e) => {
                     if is_root {
@@ -735,34 +1022,66 @@ pub async fn resolve_and_install_missing_mod(
     }
     progress.stage("mod", &format!("Ищем «{cleaned}» в SolsticeMods…"), 0);
 
-    // 1. Direct slug/id lookup
-    if safe_api_id(cleaned).is_ok() {
-        if let Ok(versions) = project_versions(cleaned, &instance.version_id, &instance.loader, "mod").await {
-            if let Some(ver) = versions.iter().find(|v| v.version_type == "release").or_else(|| versions.first()) {
-                return install_mod_with_deps(paths, instance, cleaned, &ver.id, progress).await;
+    // 1. Direct slug/id lookup across normalized & loader-aware candidates
+    let candidates = slug_candidates(cleaned, &instance.loader);
+    for cand in &candidates {
+        if let Ok(versions) =
+            project_versions_with_fallback(cand, &instance.version_id, &instance.loader, "mod").await
+        {
+            if let Some(ver) = versions
+                .iter()
+                .find(|v| v.version_type == "release")
+                .or_else(|| versions.first())
+            {
+                return install_mod_with_deps(paths, instance, cand, &ver.id, progress).await;
             }
         }
     }
 
-    // 2. Fallback to Modrinth search for the instance's loader & MC version
-    let search_res = search(cleaned, "mod", &instance.loader, &instance.version_id, "relevance", 0, 6).await?;
-    let needle = cleaned.to_ascii_lowercase();
-    let best = search_res
-        .hits
-        .iter()
-        .find(|h| {
-            h.slug.eq_ignore_ascii_case(&needle)
-                || h.project_id.eq_ignore_ascii_case(&needle)
-                || h.title.eq_ignore_ascii_case(&needle)
-        })
-        .or_else(|| search_res.hits.first())
-        .ok_or_else(|| {
-            AppError::msg(format!(
-                "В SolsticeMods не найден мод «{cleaned}» для {} {}",
-                instance.loader, instance.version_id
-            ))
-        })?;
-    let versions = project_versions(&best.project_id, &instance.version_id, &instance.loader, "mod").await?;
+    // 2. Scored Modrinth search fallback (never installs an unrelated mod!)
+    let mut queries = vec![candidates.first().cloned().unwrap_or_else(|| cleaned.to_string())];
+    let spaced = cleaned.replace(['_', '-'], " ");
+    if !queries.iter().any(|q| q.eq_ignore_ascii_case(&spaced)) {
+        queries.push(spaced);
+    }
+    let mut best_hit: Option<(u32, ModrinthHit)> = None;
+    for q in &queries {
+        let Ok(search_res) = search(q, "mod", &instance.loader, &instance.version_id, "relevance", 0, 8).await else {
+            continue;
+        };
+        for hit in search_res.hits {
+            let sc = score_mod_hit(&hit, &candidates, cleaned);
+            if sc >= 55 && best_hit.as_ref().map(|(s, _)| sc > *s).unwrap_or(true) {
+                best_hit = Some((sc, hit));
+            }
+        }
+        if best_hit.as_ref().map(|(s, _)| *s >= 90).unwrap_or(false) {
+            break;
+        }
+    }
+    // On Quilt, also check Fabric search results if Quilt returned nothing strong
+    if best_hit.is_none() && instance.loader.eq_ignore_ascii_case("quilt") {
+        if let Some(q) = queries.first() {
+            if let Ok(search_res) = search(q, "mod", "fabric", &instance.version_id, "relevance", 0, 8).await {
+                for hit in search_res.hits {
+                    let sc = score_mod_hit(&hit, &candidates, cleaned);
+                    if sc >= 55 && best_hit.as_ref().map(|(s, _)| sc > *s).unwrap_or(true) {
+                        best_hit = Some((sc, hit));
+                    }
+                }
+            }
+        }
+    }
+
+    let (_, best) = best_hit.ok_or_else(|| {
+        AppError::msg(format!(
+            "В SolsticeMods не найдено точного совпадения для «{cleaned}» под {} {}",
+            instance.loader, instance.version_id
+        ))
+    })?;
+    let versions =
+        project_versions_with_fallback(&best.project_id, &instance.version_id, &instance.loader, "mod")
+            .await?;
     let ver = versions
         .iter()
         .find(|v| v.version_type == "release")
@@ -1672,4 +1991,49 @@ pub fn resolve_local_mrpack(archive_path: &std::path::Path) -> AppResult<Modpack
         archive_path: archive_path.to_path_buf(),
         index,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{score_mod_hit, slug_candidates, ModrinthHit};
+
+    fn fake_hit(slug: &str, title: &str, downloads: u64, library: bool) -> ModrinthHit {
+        ModrinthHit {
+            project_id: "TESTID12".into(),
+            project_type: "mod".into(),
+            slug: slug.into(),
+            title: title.into(),
+            description: String::new(),
+            author: String::new(),
+            categories: if library { vec!["library".into()] } else { vec![] },
+            display_categories: vec![],
+            versions: vec![],
+            downloads,
+            follows: 0,
+            icon_url: None,
+            date_modified: String::new(),
+            latest_version: None,
+            color: None,
+        }
+    }
+
+    #[test]
+    fn slug_candidates_handles_loader_swaps_and_underscores() {
+        let forge = slug_candidates("fabric_language_kotlin", "forge");
+        assert!(forge.contains(&"kotlin-for-forge".to_string()));
+        assert!(forge.contains(&"fabric-language-kotlin".to_string()));
+
+        let quilt = slug_candidates("fabric-networking-api-v1", "quilt");
+        assert_eq!(quilt[0], "qsl");
+        assert!(quilt.contains(&"fabric-api".to_string()));
+    }
+
+    #[test]
+    fn score_mod_hit_prefers_exact_and_rejects_unrelated_hits() {
+        let cands = slug_candidates("cloth_config", "fabric");
+        let exact = fake_hit("cloth-config", "Cloth Config API", 50_000_000, true);
+        let unrelated = fake_hit("better-storage", "Better Storage Overhaul", 1_000_000, false);
+        assert!(score_mod_hit(&exact, &cands, "cloth_config") >= 100);
+        assert_eq!(score_mod_hit(&unrelated, &cands, "cloth_config"), 0);
+    }
 }

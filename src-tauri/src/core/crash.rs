@@ -555,6 +555,14 @@ fn re_class_version() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"class file version\s+(\d+)\.\d+").expect("valid regex"))
 }
 
+fn re_module_resolution() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)ResolutionException:\s*Modules?\s+([A-Za-z0-9_.-]+)\s+and\s+([A-Za-z0-9_.-]+)\s+export package\s+([A-Za-z0-9_.-]+)")
+            .expect("valid regex")
+    })
+}
+
 fn re_requires_java() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)requires?\s+java\s+(\d+)").expect("valid regex"))
@@ -623,6 +631,7 @@ fn extract_excerpt(text: &str) -> String {
             || lower.contains("noclassdeffounderror")
             || lower.contains("classnotfoundexception")
             || lower.contains("zipexception")
+            || lower.contains("resolutionexception")
             || lower.contains("caused by:")
             || lower.contains("glfw error")
     });
@@ -1502,6 +1511,43 @@ pub fn analyze_text_for_instance(
         });
     }
 
+    // 11b. Java module resolution conflict (e.g. Forge 1.17+ / NeoForge base jar missing from -DignoreList or duplicate modules)
+    if lower.contains("resolutionexception") && lower.contains("export package") {
+        let caps = re_module_resolution().captures(text);
+        let mod_a = caps.as_ref().map(|c| c[1].trim()).unwrap_or("");
+        let mod_b = caps.as_ref().map(|c| c[2].trim()).unwrap_or("");
+        let pkg = caps.as_ref().map(|c| c[3].trim()).unwrap_or("");
+        let is_base_jar_collision = (mod_a.starts_with('_') && mod_b.eq_ignore_ascii_case("minecraft"))
+            || (mod_b.starts_with('_') && mod_a.eq_ignore_ascii_case("minecraft"));
+        if is_base_jar_collision {
+            push_issue(CrashIssue {
+                id: "forge-ignorelist-collision".into(),
+                severity: "critical".into(),
+                title: "Конфликт модулей Forge с client.jar".into(),
+                summary: format!("Моды тут ни при чём: Java увидела базовый jar игры ({mod_a}) и модуль minecraft одновременно (пакет {pkg})."),
+                detail: "В Helios это исправлено (базовый jar добавляется в -DignoreList). Обновите лаунчер до последней версии.".into(),
+                fix_kind: Some("open_folder".into()),
+                fix_label: Some("Открыть папку сборки".into()),
+                fix_payload: None,
+            });
+        } else {
+            push_issue(CrashIssue {
+                id: "module-resolution-conflict".into(),
+                severity: "critical".into(),
+                title: "Конфликт модулей Java в сборке".into(),
+                summary: if !mod_a.is_empty() && !mod_b.is_empty() {
+                    format!("Два модуля ({mod_a} и {mod_b}) одновременно содержат пакет {pkg}.")
+                } else {
+                    "Два файла в сборке содержат один и тот же Java-пакет.".into()
+                },
+                detail: "Обычно это дубликат или несовместимый мод/библиотека — откройте установленные моды и уберите лишнюю копию.".into(),
+                fix_kind: Some("open_mods".into()),
+                fix_label: Some("Открыть установленные моды".into()),
+                fix_payload: None,
+            });
+        }
+    }
+
     // 12. Missing main class / broken classpath (only when no specific mod dependency was found)
     if !found_missing_mod
         && (lower.contains("could not find or load main class")
@@ -2023,5 +2069,14 @@ Unmet dependency listing:
         assert!(issues_fab.iter().any(|i| i.id == "duplicate-mod-somemod" && i.fix_kind.as_deref() == Some("disable_mod")));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn diagnoses_forge_client_jar_module_resolution_exception() {
+        let log = "Exception in thread \"main\" java.lang.module.ResolutionException: Modules _1._20._1 and minecraft export package net.minecraft.server to module transition";
+        let res = analyze_text_for_instance(log, "latest.log", "log", "forge", &[]);
+        let issue = res.issues.iter().find(|i| i.id == "forge-ignorelist-collision").unwrap();
+        assert!(issue.summary.contains("net.minecraft.server"));
+        assert!(!res.issues.iter().any(|i| i.id == "unknown"));
     }
 }

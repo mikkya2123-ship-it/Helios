@@ -440,9 +440,35 @@ pub fn build_launch_plan(
     map.insert("resolution_width", res_w);
     map.insert("resolution_height", res_h);
 
+    let client_jar_name = paths
+        .client_jar(&resolved.jar_version_id)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string());
     let jvm_args: Vec<String> = jvm_args
         .iter()
-        .map(|a| apply_placeholders(a, &map))
+        .map(|a| {
+            let expanded = apply_placeholders(a, &map);
+            // Forge 1.17+ / NeoForge put `-DignoreList=...,${version_name}.jar` expecting the
+            // client jar to match `${version_name}.jar`. Helios passes the shared base jar
+            // (e.g. `1.20.1.jar`), so append it to ignoreList to prevent SecureJarHandler from
+            // loading the obfuscated jar as module `_1._20._1` alongside `minecraft`.
+            if let (Some(rest), Some(ref jar_name)) =
+                (expanded.strip_prefix("-DignoreList="), &client_jar_name)
+            {
+                let already_present = rest
+                    .split(',')
+                    .any(|item| item.trim().eq_ignore_ascii_case(jar_name));
+                if !already_present {
+                    return if rest.is_empty() {
+                        format!("-DignoreList={jar_name}")
+                    } else {
+                        format!("{expanded},{jar_name}")
+                    };
+                }
+            }
+            expanded
+        })
         .filter(|a| !a.is_empty())
         .collect();
     let game_args: Vec<String> = game_args
@@ -553,6 +579,72 @@ mod tests {
         assert!(plan.args[cp_idx + 1].contains("1.12.2.jar"));
         assert!(plan.args.iter().any(|a| a.starts_with("-Djava.library.path=")));
         assert!(plan.args.iter().any(|a| a == "net.minecraft.launchwrapper.Launch"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn forge_1_20_ignore_list_includes_shared_base_client_jar() {
+        let base = std::env::temp_dir().join(format!("helios-launch-ignore-{}", Uuid::new_v4()));
+        let paths = Paths::new(base.clone());
+        let natives = paths.natives_dir("1.20.1-forge-47.4.32");
+        std::fs::create_dir_all(&natives).unwrap();
+        let jar = paths.client_jar("1.20.1");
+        std::fs::create_dir_all(jar.parent().unwrap()).unwrap();
+        std::fs::write(&jar, b"jar").unwrap();
+
+        let inst = Instance {
+            id: "test-forge".into(),
+            name: "Forge".into(),
+            avatar: "default".into(),
+            version_id: "1.20.1".into(),
+            loader: "forge".into(),
+            loader_version: Some("47.4.32".into()),
+            resolved_version_id: Some("1.20.1-forge-47.4.32".into()),
+            memory_mb: 4096,
+            created_at: String::new(),
+            last_played: None,
+            playtime_secs: 0,
+            launch_count: 0,
+            skin_id: None,
+            optimize_jvm: false,
+            custom_jvm_args: vec![],
+            resolution: None,
+            notes: String::new(),
+        };
+        let resolved = ResolvedVersion {
+            id: "1.20.1-forge-47.4.32".into(),
+            kind: "release".into(),
+            main_class: "cpw.mods.bootstraplauncher.BootstrapLauncher".into(),
+            assets: "5".into(),
+            asset_index: None,
+            libraries: vec![],
+            arguments_game: vec![],
+            arguments_jvm: vec![Argument::Plain(
+                "-DignoreList=bootstraplauncher,securejarhandler,client-extra,forge-,${version_name}.jar".into(),
+            )],
+            minecraft_arguments: None,
+            java_version: None,
+            logging: None,
+            client: None,
+            jar_version_id: "1.20.1".into(),
+            release_time: None,
+        };
+        let java = JavaRuntime {
+            java_exe: PathBuf::from("java.exe"),
+            home: PathBuf::from("."),
+            major: 17,
+            component: "java-runtime-gamma".into(),
+        };
+        let session = Session::offline("Player", "00000000000030008000000000000000");
+
+        let plan = build_launch_plan(&paths, &inst, &resolved, &java, &session, &[], None).unwrap();
+        let ignore_arg = plan
+            .args
+            .iter()
+            .find(|a| a.starts_with("-DignoreList="))
+            .expect("-DignoreList must be present");
+        assert!(ignore_arg.contains("1.20.1-forge-47.4.32.jar"));
+        assert!(ignore_arg.split(',').any(|p| p == "1.20.1.jar" || p.ends_with("=1.20.1.jar")));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

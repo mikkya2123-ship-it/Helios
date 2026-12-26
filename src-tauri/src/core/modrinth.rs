@@ -308,11 +308,12 @@ pub async fn project(project_id: &str) -> AppResult<ModrinthProject> {
         .map_err(|e| AppError::msg(format!("Некорректные данные проекта: {e}")))
 }
 
-pub async fn project_versions(
+async fn project_versions_capped(
     project_id: &str,
     game_version: &str,
     loader: &str,
     project_type: &str,
+    cap: usize,
 ) -> AppResult<Vec<ModrinthVersion>> {
     let id = safe_api_id(project_id)?;
     validate_project_type(project_type)?;
@@ -341,8 +342,17 @@ pub async fn project_versions(
         .json()
         .await
         .map_err(|e| AppError::msg(format!("Некорректный список версий: {e}")))?;
-    versions.truncate(60);
+    versions.truncate(cap);
     Ok(versions)
+}
+
+pub async fn project_versions(
+    project_id: &str,
+    game_version: &str,
+    loader: &str,
+    project_type: &str,
+) -> AppResult<Vec<ModrinthVersion>> {
+    project_versions_capped(project_id, game_version, loader, project_type, 60).await
 }
 
 /// Fetches compatible versions and falls back `quilt -> fabric` when no native Quilt build exists.
@@ -358,6 +368,22 @@ pub async fn project_versions_with_fallback(
         && loader.trim().eq_ignore_ascii_case("quilt")
     {
         return project_versions(project_id, game_version, "fabric", project_type).await;
+    }
+    Ok(versions)
+}
+
+async fn project_versions_with_fallback_all(
+    project_id: &str,
+    game_version: &str,
+    loader: &str,
+    project_type: &str,
+) -> AppResult<Vec<ModrinthVersion>> {
+    let versions = project_versions_capped(project_id, game_version, loader, project_type, 600).await?;
+    if versions.is_empty()
+        && loader_allowed(project_type)
+        && loader.trim().eq_ignore_ascii_case("quilt")
+    {
+        return project_versions_capped(project_id, game_version, "fabric", project_type, 600).await;
     }
     Ok(versions)
 }
@@ -381,17 +407,57 @@ fn version_matches_instance(ver: &ModrinthVersion, instance: &Instance, project_
     })
 }
 
-fn read_fabric_mod_id(jar_path: &std::path::Path) -> Option<String> {
+pub(crate) fn read_any_mod_id(jar_path: &std::path::Path) -> Option<String> {
     let file = std::fs::File::open(jar_path).ok()?;
     let mut zip = zip::ZipArchive::new(file).ok()?;
-    let entry = zip.by_name("fabric.mod.json").ok()?;
-    let mut raw = String::new();
-    entry.take(64 * 1024).read_to_string(&mut raw).ok()?;
-    let val: Value = serde_json::from_str(&raw).ok()?;
-    val.get("id")
-        .and_then(|v| v.as_str())
-        .map(|s| s.trim().to_ascii_lowercase())
-        .filter(|s| !s.is_empty() && s != "minecraft" && s != "fabricloader" && s != "java")
+    if let Ok(entry) = zip.by_name("fabric.mod.json") {
+        let mut raw = String::new();
+        if entry.take(64 * 1024).read_to_string(&mut raw).is_ok() {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                if let Some(id) = val
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty() && s != "minecraft" && s != "fabricloader" && s != "java")
+                {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    if let Ok(entry) = zip.by_name("quilt.mod.json") {
+        let mut raw = String::new();
+        if entry.take(64 * 1024).read_to_string(&mut raw).is_ok() {
+            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                if let Some(id) = val
+                    .pointer("/quilt_loader/id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty() && s != "minecraft" && s != "quilt_loader" && s != "java")
+                {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    for toml_path in ["META-INF/neoforge.mods.toml", "META-INF/mods.toml"] {
+        if let Ok(entry) = zip.by_name(toml_path) {
+            let mut raw = String::new();
+            if entry.take(64 * 1024).read_to_string(&mut raw).is_ok() {
+                for line in raw.lines() {
+                    let trimmed = line.split('#').next().unwrap_or("").trim();
+                    if let Some(rest) = trimmed.strip_prefix("modId") {
+                        let rhs = rest.trim_start().strip_prefix('=').unwrap_or("").trim();
+                        let id = rhs.trim_matches(|c| c == '"' || c == '\'').trim().to_ascii_lowercase();
+                        if !id.is_empty() && !matches!(id.as_str(), "minecraft" | "forge" | "neoforge" | "java") {
+                            return Some(id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 fn move_to_disabled_mods(
@@ -623,7 +689,7 @@ fn installed_mods_file(instance_dir: &std::path::Path) -> PathBuf {
     meta_dir(instance_dir).join("installed_mods.json")
 }
 
-fn read_tracked_mods(instance_dir: &std::path::Path) -> Vec<InstalledMod> {
+pub(crate) fn read_tracked_mods(instance_dir: &std::path::Path) -> Vec<InstalledMod> {
     std::fs::read_to_string(installed_mods_file(instance_dir))
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<InstalledMod>>(&t).ok())
@@ -689,7 +755,7 @@ pub fn read_installed_mods(paths: &Paths, instance_id: &str) -> Vec<InstalledMod
     mods
 }
 
-fn save_installed_mods(instance_dir: &std::path::Path, mods: &[InstalledMod]) -> AppResult<()> {
+pub(crate) fn save_installed_mods(instance_dir: &std::path::Path, mods: &[InstalledMod]) -> AppResult<()> {
     let bytes = serde_json::to_vec_pretty(mods)?;
     crate::core::paths::atomic_write_bytes(&installed_mods_file(instance_dir), &bytes)
 }
@@ -785,14 +851,18 @@ pub async fn install_mod(
             if let Ok(safe_old) = sanitize_filename(&old.filename) {
                 if let Ok(old_path) = paths.safe_relative(&target_dir, &safe_old) {
                     if old_path.is_file() {
-                        let _ = tokio::fs::remove_file(&old_path).await;
+                        if proj.project_type == "mod" {
+                            let _ = move_to_disabled_mods(paths, &instance_dir, &safe_old);
+                        } else {
+                            let _ = tokio::fs::remove_file(&old_path).await;
+                        }
                     }
                 }
             }
         }
     }
-    // If an untracked older Fabric/Quilt JAR with the exact same mod id is in mods/, move it aside safely
-    // so auto-updating a manually dropped dependency never causes a duplicate-mod crash.
+    // If an untracked older JAR with the exact same mod id is in mods/, move it aside safely
+    // so auto-updating or version-pinning a mod never causes a duplicate-mod crash.
     if proj.project_type == "mod" {
         let dest_clone = dest.clone();
         let target_clone = target_dir.clone();
@@ -800,7 +870,7 @@ pub async fn install_mod(
         let paths_clone = paths.clone();
         let inst_dir_clone = instance_dir.clone();
         let disabled_old = tokio::task::spawn_blocking(move || -> Vec<String> {
-            let Some(new_mod_id) = read_fabric_mod_id(&dest_clone) else {
+            let Some(new_mod_id) = read_any_mod_id(&dest_clone) else {
                 return Vec::new();
             };
             let Ok(entries) = std::fs::read_dir(&target_clone) else {
@@ -818,7 +888,7 @@ pub async fn install_mod(
                 {
                     continue;
                 }
-                if read_fabric_mod_id(&p).as_deref() == Some(new_mod_id.as_str()) {
+                if read_any_mod_id(&p).as_deref() == Some(new_mod_id.as_str()) {
                     if move_to_disabled_mods(&paths_clone, &inst_dir_clone, &name).is_ok() {
                         moved.push(name);
                     }
@@ -1093,6 +1163,139 @@ pub async fn resolve_and_install_missing_mod(
             ))
         })?;
     install_mod_with_deps(paths, instance, &best.project_id, &ver.id, progress).await
+}
+
+fn contains_version_segment(haystack: &str, needle: &str) -> bool {
+    let h = haystack.to_ascii_lowercase();
+    let n = needle.trim().to_ascii_lowercase();
+    if n.is_empty() {
+        return false;
+    }
+    let is_delim = |c: char| !c.is_ascii_alphanumeric() && c != '.';
+    let mut start = 0usize;
+    while let Some(rel) = h[start..].find(&n) {
+        let idx = start + rel;
+        let end = idx + n.len();
+        let left_ok = idx == 0 || h[..idx].chars().next_back().map(is_delim).unwrap_or(true);
+        let right_ok = end == h.len() || h[end..].chars().next().map(is_delim).unwrap_or(true);
+        if left_ok && right_ok {
+            return true;
+        }
+        start = idx + n.len().max(1);
+    }
+    false
+}
+
+fn is_protocol_like_version(v: &str) -> bool {
+    let t = v.trim();
+    if t.is_empty() || t.len() > 5 {
+        return false;
+    }
+    let parts: Vec<&str> = t.split('.').collect();
+    parts.len() <= 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 2 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn pick_exact_version<'a>(versions: &'a [ModrinthVersion], target: &str) -> Option<&'a ModrinthVersion> {
+    let want = target.trim();
+    if want.is_empty() {
+        return None;
+    }
+    if let Some(v) = versions.iter().find(|v| v.version_number.eq_ignore_ascii_case(want)) {
+        return Some(v);
+    }
+    if let Some(v) = versions.iter().find(|v| contains_version_segment(&v.version_number, want)) {
+        return Some(v);
+    }
+    versions.iter().find(|v| {
+        v.primary_file()
+            .map(|f| contains_version_segment(&f.filename, want))
+            .unwrap_or(false)
+    })
+}
+
+/// Resolves a mod by slug/id and installs the exact server-requested version number (no 60-version cap).
+pub async fn resolve_and_install_mod_version(
+    paths: &Paths,
+    instance: &Instance,
+    query_or_slug: &str,
+    target_version: &str,
+    progress: &Progress,
+) -> AppResult<Vec<String>> {
+    let cleaned = query_or_slug.trim();
+    let want_ver = target_version.trim();
+    if cleaned.is_empty() || cleaned.len() > 64 {
+        return Err(AppError::msg("Некорректное имя мода для автоподбора версии"));
+    }
+    if want_ver.is_empty() || want_ver.len() > 64 {
+        return Err(AppError::msg("Некорректный номер версии мода"));
+    }
+    if instance.loader == "vanilla" {
+        return Err(AppError::msg("Ванильный инстанс не поддерживает установку модов"));
+    }
+    progress.stage("mod", &format!("Ищем «{cleaned}» v{want_ver} в SolsticeMods…"), 0);
+
+    let candidates = slug_candidates(cleaned, &instance.loader);
+    for cand in &candidates {
+        if let Ok(versions) =
+            project_versions_with_fallback_all(cand, &instance.version_id, &instance.loader, "mod").await
+        {
+            if let Some(ver) = pick_exact_version(&versions, want_ver) {
+                let rec = install_mod(paths, &instance.id, cand, &ver.id, progress).await?;
+                return Ok(vec![format!("{} ({})", rec.title, rec.version_number)]);
+            }
+            if is_protocol_like_version(want_ver) && !versions.is_empty() {
+                return Err(AppError::msg(format!(
+                    "«{want_ver}» — это номер сетевого протокола мода «{cleaned}», а не версия файла на Modrinth. Откройте «{cleaned}» в SolsticeMods → Версии и выберите сборку, как на сервере (обычно предыдущую)."
+                )));
+            }
+        }
+    }
+
+    let mut queries = vec![candidates.first().cloned().unwrap_or_else(|| cleaned.to_string())];
+    let spaced = cleaned.replace(['_', '-'], " ");
+    if !queries.iter().any(|q| q.eq_ignore_ascii_case(&spaced)) {
+        queries.push(spaced);
+    }
+    let mut best_hit: Option<(u32, ModrinthHit)> = None;
+    for q in &queries {
+        let Ok(search_res) = search(q, "mod", &instance.loader, &instance.version_id, "relevance", 0, 8).await else {
+            continue;
+        };
+        for hit in search_res.hits {
+            let sc = score_mod_hit(&hit, &candidates, cleaned);
+            if sc >= 55 && best_hit.as_ref().map(|(s, _)| sc > *s).unwrap_or(true) {
+                best_hit = Some((sc, hit));
+            }
+        }
+        if best_hit.as_ref().map(|(s, _)| *s >= 90).unwrap_or(false) {
+            break;
+        }
+    }
+
+    let (_, best) = best_hit.ok_or_else(|| {
+        AppError::msg(format!(
+            "В SolsticeMods не найден мод «{cleaned}» под {} {}",
+            instance.loader, instance.version_id
+        ))
+    })?;
+    let versions =
+        project_versions_with_fallback_all(&best.project_id, &instance.version_id, &instance.loader, "mod")
+            .await?;
+    let ver = pick_exact_version(&versions, want_ver).ok_or_else(|| {
+        if is_protocol_like_version(want_ver) {
+            AppError::msg(format!(
+                "«{want_ver}» — это номер сетевого протокола мода «{}», а не версия файла на Modrinth. Откройте «{}» в SolsticeMods → Версии и выберите версию, как на сервере (обычно более раннюю).",
+                best.title, best.title
+            ))
+        } else {
+            AppError::msg(format!(
+                "Версия «{want_ver}» для «{}» не найдена на Modrinth ({} {})",
+                best.title, instance.loader, instance.version_id
+            ))
+        }
+    })?;
+    let rec = install_mod(paths, &instance.id, &best.project_id, &ver.id, progress).await?;
+    Ok(vec![format!("{} ({})", rec.title, rec.version_number)])
 }
 
 pub async fn remove_mod(
@@ -1995,7 +2198,7 @@ pub fn resolve_local_mrpack(archive_path: &std::path::Path) -> AppResult<Modpack
 
 #[cfg(test)]
 mod tests {
-    use super::{score_mod_hit, slug_candidates, ModrinthHit};
+    use super::{is_protocol_like_version, pick_exact_version, score_mod_hit, slug_candidates, ModrinthFile, ModrinthHashes, ModrinthHit, ModrinthVersion};
 
     fn fake_hit(slug: &str, title: &str, downloads: u64, library: bool) -> ModrinthHit {
         ModrinthHit {
@@ -2035,5 +2238,41 @@ mod tests {
         let unrelated = fake_hit("better-storage", "Better Storage Overhaul", 1_000_000, false);
         assert!(score_mod_hit(&exact, &cands, "cloth_config") >= 100);
         assert_eq!(score_mod_hit(&unrelated, &cands, "cloth_config"), 0);
+    }
+
+    #[test]
+    fn pick_exact_version_matches_bounded_segments() {
+        let mk = |id: &str, vnum: &str, fname: &str| ModrinthVersion {
+            id: id.into(),
+            project_id: "TEST".into(),
+            name: String::new(),
+            version_number: vnum.into(),
+            version_type: "release".into(),
+            game_versions: vec!["1.20.1".into()],
+            loaders: vec!["forge".into()],
+            date_published: String::new(),
+            downloads: 0,
+            files: vec![ModrinthFile {
+                filename: fname.into(),
+                url: String::new(),
+                primary: true,
+                size: 100,
+                hashes: ModrinthHashes::default(),
+            }],
+            dependencies: vec![],
+        };
+        let list = vec![
+            mk("v_new", "1.20.1-1.5.51.2549", "sophisticatedcore-1.20.1-1.5.51.2549.jar"),
+            mk("v_srv", "1.20.1-1.5.42.2509", "sophisticatedcore-1.20.1-1.5.42.2509.jar"),
+        ];
+        assert_eq!(pick_exact_version(&list, "1.5.42.2509").map(|v| v.id.as_str()), Some("v_srv"));
+        assert_eq!(pick_exact_version(&list, "1.20.1-1.5.42.2509").map(|v| v.id.as_str()), Some("v_srv"));
+        assert!(pick_exact_version(&list, "1.5.4").is_none());
+        assert!(pick_exact_version(&list, "1.5.42").is_none());
+        assert!(is_protocol_like_version("1.0"));
+        assert!(is_protocol_like_version("1.0.0"));
+        assert!(is_protocol_like_version("2"));
+        assert!(!is_protocol_like_version("3.26.22.2264"));
+        assert!(!is_protocol_like_version("2.1.2.7"));
     }
 }

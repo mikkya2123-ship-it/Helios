@@ -248,12 +248,12 @@ export function createSettingsView(ctx) {
             <h3>Обновления Helios</h3>
             <label class="field-label" for="set-update-repo" style="margin-top:6px">GitHub-репозиторий релизов</label>
             <input class="input" id="set-update-repo" autocomplete="off" spellcheck="false" placeholder="mikkya2123-ship-it/Helios-Releases" value="${esc(initial.updateRepo)}">
-            <p class="field-hint" style="margin-top:6px">По умолчанию используется <code>Helios-Releases</code>. Свежие версии устанавливаются прямо по кнопке «${esc(ctx.data.launcherVersion || '1.0.3')}» в шапке окна.</p>
+            <p class="field-hint" style="margin-top:6px">По умолчанию используется <code>Helios-Releases</code>. Свежие версии устанавливаются прямо по кнопке «${esc(ctx.data.launcherVersion || '1.0.4')}» в шапке окна.</p>
             <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" data-open-updater>${icon('refresh', 14)} Проверить сейчас</button>
           </div>
           <div class="storage-card">
             <h3>О приложении</h3>
-            <p class="field-hint">Helios ${esc(ctx.data.launcherVersion || '1.0.3')} · платформа ${esc(ctx.data.platform || 'windows-x64')}${ctx.isMock ? ' · режим предпросмотра интерфейса' : ''}</p>
+            <p class="field-hint">Helios ${esc(ctx.data.launcherVersion || '1.0.4')} · платформа ${esc(ctx.data.platform || 'windows-x64')}${ctx.isMock ? ' · режим предпросмотра интерфейса' : ''}</p>
             <p class="about-line">Неофициальный лаунчер. Не связан с Mojang Studios, Microsoft, Modrinth, Fabric, Quilt, Forge или NeoForge. Minecraft является товарным знаком Mojang Synergies AB.</p>
             <p class="about-line">Приватность: Helios не собирает телеметрию. Токены Microsoft живут в памяти до закрытия окна, настройки и инстансы хранятся только на этом компьютере.</p>
           </div>

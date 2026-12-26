@@ -1,3 +1,4 @@
+import { openCleanupModal } from './cleanup-modal.js';
 import { icon, instanceArt, loaderGlyph } from '../icons.js';
 import {
   esc,
@@ -10,6 +11,8 @@ import { openEditInstanceModal } from './edit-instance.js';
 import {
   renderWorldsTab,
   renderScreenshotsTab,
+  renderInstanceModsTab,
+  renderInstalledRowsHtml,
   hydrateScreenshots,
   openScreenshotLightbox,
   copySeedText,
@@ -21,10 +24,13 @@ export function createInstancesView(ctx) {
   const art = (inst, size) => instanceArt(inst.avatar, size);
   let worldsCache = new Map();
   let shotsCache = new Map();
+  let modsLoading = new Set();
+  let modQuery = '';
+  let modTypeFilter = 'all';
 
   function activeTab() {
     const t = ctx.state.instanceTab;
-    return t === 'worlds' || t === 'screenshots' ? t : 'overview';
+    return t === 'mods' || t === 'worlds' || t === 'screenshots' ? t : 'overview';
   }
 
   function statsStripHtml(instances) {
@@ -121,15 +127,18 @@ export function createInstancesView(ctx) {
       </div>
       <div class="detail-tabs subtabs" role="tablist" aria-label="Разделы инстанса">
         <button type="button" class="subtab${activeTab() === 'overview' ? ' active' : ''}" role="tab" aria-selected="${activeTab() === 'overview'}" data-inst-tab="overview">Обзор</button>
+        <button type="button" class="subtab${activeTab() === 'mods' ? ' active' : ''}" role="tab" aria-selected="${activeTab() === 'mods'}" data-inst-tab="mods">Моды${Array.isArray(mods) && mods.length ? ` <span class="count">${mods.length}</span>` : ''}</button>
         <button type="button" class="subtab${activeTab() === 'worlds' ? ' active' : ''}" role="tab" aria-selected="${activeTab() === 'worlds'}" data-inst-tab="worlds">Миры и копии</button>
         <button type="button" class="subtab${activeTab() === 'screenshots' ? ' active' : ''}" role="tab" aria-selected="${activeTab() === 'screenshots'}" data-inst-tab="screenshots">Скриншоты</button>
       </div>
       ${
-        activeTab() === 'worlds'
-          ? `<div id="inst-tab-body">${renderWorldsTab(inst, worldsCache.get(inst.id) || { loading: true, worlds: [], backups: [] })}</div>`
-          : activeTab() === 'screenshots'
-            ? `<div id="inst-tab-body">${renderScreenshotsTab(inst, shotsCache.get(inst.id) || { loading: true, items: [] })}</div>`
-            : `<div class="facts">
+        activeTab() === 'mods'
+          ? `<div id="inst-tab-body">${renderInstanceModsTab(inst, { loading: modsLoading.has(inst.id) && !Array.isArray(mods), items: mods || [] }, modQuery, modTypeFilter)}</div>`
+          : activeTab() === 'worlds'
+            ? `<div id="inst-tab-body">${renderWorldsTab(inst, worldsCache.get(inst.id) || { loading: true, worlds: [], backups: [] })}</div>`
+            : activeTab() === 'screenshots'
+              ? `<div id="inst-tab-body">${renderScreenshotsTab(inst, shotsCache.get(inst.id) || { loading: true, items: [] })}</div>`
+              : `<div class="facts">
         <div class="fact">
           <div class="fact-label">Последний запуск</div>
           <div class="fact-value">${esc(fmtRelative(inst.lastPlayed))}</div>
@@ -150,6 +159,7 @@ export function createInstancesView(ctx) {
       <div class="detail-manage">
         ${inst.id !== ctx.data.settings.activeInstance ? `<button type="button" class="btn btn-quiet btn-sm" data-set-active="${esc(inst.id)}">${icon('check', 14)} Сделать активным</button>` : ''}
         <button type="button" class="btn btn-quiet btn-sm" data-folder="${esc(inst.id)}">${icon('folder', 14)} Папка сборки</button>
+        <button type="button" class="btn btn-quiet btn-sm" data-cleanup-mods="${esc(inst.id)}">${icon('sparkles', 14)} Очистить моды</button>
         <button type="button" class="btn btn-quiet btn-sm" data-diagnose="${esc(inst.id)}">${icon('zap', 14)} Анализ логов</button>
         <button type="button" class="btn btn-quiet btn-sm" data-export-mrpack="${esc(inst.id)}">${icon('upload', 14)} Экспорт .mrpack</button>
         <button type="button" class="btn btn-quiet btn-sm" data-duplicate="${esc(inst.id)}">${icon('copy', 14)} Дублировать</button>
@@ -199,12 +209,52 @@ export function createInstancesView(ctx) {
     }
   }
 
+  async function loadInstMods(instId, force = false) {
+    if (!force && ctx.state.installedMods.has(instId)) return;
+    modsLoading.add(instId);
+    if (selected()?.id === instId && activeTab() === 'mods') updateDetail(rootEl);
+    try {
+      const list = await ctx.api.invoke('list_instance_mods', { instanceId: instId });
+      const clean = Array.isArray(list) ? list : [];
+      ctx.state.installedMods.set(instId, clean);
+      ctx.notifyModsChanged?.(instId, clean);
+    } catch (err) {
+      ctx.toast(normalizeError(err), 'error');
+    } finally {
+      modsLoading.delete(instId);
+    }
+    if (!rootEl?.isConnected || selected()?.id !== instId) return;
+    if (activeTab() === 'mods') {
+      updateDetail(rootEl);
+    } else {
+      syncModsTabBadge(instId);
+    }
+  }
+
+  function syncModsTabBadge(instId) {
+    const tabBtn = rootEl?.querySelector('[data-inst-tab="mods"]');
+    if (!tabBtn) return;
+    const mods = ctx.state.installedMods.get(instId);
+    tabBtn.innerHTML = `Моды${Array.isArray(mods) && mods.length ? ` <span class="count">${mods.length}</span>` : ''}`;
+  }
+
+  function patchInstModsList() {
+    const sel = selected();
+    const box = rootEl?.querySelector('[data-inst-mods-list]');
+    if (!sel || !box) return;
+    box.innerHTML = renderInstalledRowsHtml(ctx.state.installedMods.get(sel.id) || [], modQuery, modTypeFilter);
+    ctx.addIconGuards?.(box);
+  }
+
   function updateDetail(root) {
     if (!root) return;
     const sel = selected();
     if (!sel) return;
     const old = root.querySelector('#instance-detail');
-    if (old) old.innerHTML = detailHtml(sel);
+    if (old) {
+      old.innerHTML = detailHtml(sel);
+      if (activeTab() === 'mods') ctx.addIconGuards?.(old);
+    }
     root.querySelectorAll('.instance-row').forEach((row) => {
       const on = row.dataset.select === sel.id;
       row.classList.toggle('is-selected', on);
@@ -216,6 +266,13 @@ export function createInstancesView(ctx) {
     rootEl = root;
     let editReturnHash = false;
 
+    root.addEventListener('input', (event) => {
+      if (event.target.matches('[data-inst-mods-search]')) {
+        modQuery = event.target.value;
+        patchInstModsList();
+      }
+    });
+
     root.addEventListener('click', async (event) => {
       const btn = event.target.closest('button');
       if (!btn) return;
@@ -224,10 +281,15 @@ export function createInstancesView(ctx) {
       if (btn.matches('[data-go-versions]')) return void ctx.navigate('versions');
       if (btn.matches('[data-select]')) {
         ctx.state.selectedInstanceId = btn.dataset.select;
+        modQuery = '';
+        modTypeFilter = 'all';
         updateDetail(root);
         const sel = selected();
-        if (sel && activeTab() === 'worlds') void loadWorlds(sel.id, false);
-        if (sel && activeTab() === 'screenshots') void loadShots(sel.id, false);
+        if (sel) {
+          void loadInstMods(sel.id, false);
+          if (activeTab() === 'worlds') void loadWorlds(sel.id, false);
+          if (activeTab() === 'screenshots') void loadShots(sel.id, false);
+        }
         return;
       }
       const sel = selected();
@@ -235,9 +297,47 @@ export function createInstancesView(ctx) {
       if (btn.matches('[data-inst-tab]')) {
         ctx.state.instanceTab = btn.dataset.instTab;
         updateDetail(root);
+        if (activeTab() === 'mods') void loadInstMods(sel.id, false);
         if (activeTab() === 'worlds') void loadWorlds(sel.id, false);
         if (activeTab() === 'screenshots') void loadShots(sel.id, false);
         return;
+      }
+      if (btn.matches('[data-refresh-inst-mods]')) return void loadInstMods(sel.id, true);
+      if (btn.matches('[data-inst-mod-filter]')) {
+        modTypeFilter = btn.dataset.instModFilter || 'all';
+        updateDetail(root);
+        return;
+      }
+      if (btn.matches('[data-inst-remove-mod]')) {
+        const projectType = btn.getAttribute('data-remove-type') || 'mod';
+        const filename = btn.getAttribute('data-remove-file');
+        if (!filename) return;
+        const folderLabel = projectType === 'mod' ? 'mods' : projectType === 'shader' ? 'shaderpacks' : projectType === 'resourcepack' ? 'resourcepacks' : 'datapacks';
+        const ok = await ctx.confirmDialog({
+          title: 'Удалить файл из инстанса?',
+          message: `«${filename}» будет удалён из папки ${folderLabel} инстанса «${sel.name}».\nОтменить это действие нельзя.`,
+          confirmText: 'Удалить файл',
+          danger: true,
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          const mods = await ctx.api.invoke('remove_mod', { instanceId: sel.id, projectType, filename });
+          const list = Array.isArray(mods) ? mods : [];
+          ctx.state.installedMods.set(sel.id, list);
+          ctx.notifyModsChanged?.(sel.id, list);
+          updateDetail(root);
+          ctx.toast('Файл удалён.', 'success', 2600);
+        } catch (err) {
+          btn.disabled = false;
+          ctx.toast(normalizeError(err), 'error');
+        }
+        return;
+      }
+      if (btn.matches('[data-cleanup-mods]')) {
+        return void openCleanupModal(ctx, btn.dataset.cleanupMods, () => {
+          void loadInstMods(sel.id, true);
+        });
       }
       if (btn.matches('[data-refresh-worlds]')) return void loadWorlds(sel.id, true);
       if (btn.matches('[data-refresh-shots]')) return void loadShots(sel.id, true);
@@ -445,9 +545,15 @@ export function createInstancesView(ctx) {
       const selId = selected().id;
       if (activeTab() === 'worlds') void loadWorlds(selId, false);
       if (activeTab() === 'screenshots') void loadShots(selId, false);
-      try {
-        await ctx.getInstalledMods(selId);
-      } catch {}
+      if (activeTab() === 'mods') {
+        void loadInstMods(selId, false);
+        ctx.addIconGuards?.(root.querySelector('#instance-detail'));
+      } else {
+        try {
+          await ctx.getInstalledMods(selId);
+          if (rootEl?.isConnected && selected()?.id === selId) syncModsTabBadge(selId);
+        } catch {}
+      }
     }
   }
 

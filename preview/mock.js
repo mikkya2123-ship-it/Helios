@@ -19,7 +19,94 @@ const store = {
     updateRepo: '',
     autoBackupWorlds: true,
     servers: [
-      { id: 'srv-1', name: 'Домашний SMP', address: '127.0.0.1:25565', instanceId: 'a3f1c2d4-0001-4a1b-9c3d-111111111111' },
+      {
+        id: 'srv-aternos',
+        name: 'Aternos друзей',
+        address: 'friends-smp.aternos.me',
+        instanceId: 'a3f1c2d4-0001-4a1b-9c3d-111111111111',
+        kind: 'companion',
+        notes: 'Включает Дима по вечерам. Сборка Fabric 1.21.1.',
+        remoteId: null,
+        panelUrl: null,
+        remoteDir: 'mods',
+        localModsDir: null,
+        sftpHost: null,
+        sftpPort: null,
+        sftpUser: null,
+        sftpKeyPath: null,
+        localSoftware: null,
+        localMcVersion: null,
+        localLoaderVersion: null,
+        localMemoryMb: null,
+        hasToken: false,
+        cachedManifestAt: nowIso(0, 2),
+      },
+      {
+        id: 'srv-exaroton',
+        name: 'Наш SMP',
+        address: 'sunforge.exaroton.me',
+        instanceId: 'a3f1c2d4-0001-4a1b-9c3d-111111111111',
+        kind: 'exaroton',
+        notes: 'Основной сезон 3 с Create и голосом.',
+        remoteId: 'exa9f2d1',
+        panelUrl: null,
+        remoteDir: 'mods',
+        localModsDir: null,
+        sftpHost: null,
+        sftpPort: null,
+        sftpUser: null,
+        sftpKeyPath: null,
+        localSoftware: null,
+        localMcVersion: null,
+        localLoaderVersion: null,
+        localMemoryMb: null,
+        hasToken: true,
+        cachedManifestAt: nowIso(0, 1),
+      },
+      {
+        id: 'srv-ptero',
+        name: 'Тестовый стенд',
+        address: 'play.example.com:25565',
+        instanceId: 'a3f1c2d4-0002-4a1b-9c3d-222222222222',
+        kind: 'pterodactyl',
+        notes: 'Хостинг на панели Pterodactyl.',
+        remoteId: 'a1b2c3d4',
+        panelUrl: 'https://panel.example.com',
+        remoteDir: 'mods',
+        localModsDir: null,
+        sftpHost: null,
+        sftpPort: null,
+        sftpUser: null,
+        sftpKeyPath: null,
+        localSoftware: null,
+        localMcVersion: null,
+        localLoaderVersion: null,
+        localMemoryMb: null,
+        hasToken: true,
+        cachedManifestAt: nowIso(1),
+      },
+      {
+        id: 'srv-local',
+        name: 'Локальный Fabric',
+        address: '127.0.0.1:25565',
+        instanceId: 'a3f1c2d4-0001-4a1b-9c3d-111111111111',
+        kind: 'local',
+        notes: 'Для проверки модов перед загрузкой на хостинг.',
+        remoteId: null,
+        panelUrl: null,
+        remoteDir: 'mods',
+        localModsDir: null,
+        sftpHost: null,
+        sftpPort: null,
+        sftpUser: null,
+        sftpKeyPath: null,
+        localSoftware: 'fabric',
+        localMcVersion: '1.21.1',
+        localLoaderVersion: '0.16.5',
+        localMemoryMb: 3072,
+        hasToken: false,
+        cachedManifestAt: nowIso(0, 4),
+      },
     ],
     storedProfile: { kind: 'offline', name: 'Nova', uuid: 'e0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5' },
     offlineLicenseConfirmed: true,
@@ -613,7 +700,7 @@ function bootstrap() {
         }
       : { loggedIn: false, kind: '', name: '', uuid: '', offline: false, ownsLicense: false, sessionExpiresAt: null, rememberedName: null, rememberedKind: null },
     running: [...store.running.entries()].map(([instanceId, r]) => ({ instanceId, pid: r.pid, startedAt: r.startedAt })),
-    launcherVersion: '1.0.3',
+    launcherVersion: '1.0.4',
     sharedDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios\\shared',
     baseDir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios',
     platform: 'windows-x64',
@@ -931,8 +1018,8 @@ const handlers = {
       configured: true,
       isDefaultRepo: !store.settings.updateRepo,
       repo,
-      currentVersion: '1.0.3',
-      latestVersion: '1.0.3',
+      currentVersion: '1.0.4',
+      latestVersion: '1.0.4',
       hasUpdate: false,
     };
   },
@@ -944,6 +1031,28 @@ const handlers = {
     return bootstrap();
   },
   async analyze_crash() {
+    const params = new URLSearchParams(location.search);
+    if (window.__mockCrashOnlyUnknown || params.get('mockCrash') === 'unknown') {
+      return {
+        found: true,
+        sourceName: 'latest.log',
+        sourceKind: 'log',
+        analyzedAt: new Date().toISOString(),
+        issues: [
+          {
+            id: 'unknown',
+            severity: 'info',
+            title: 'Неизвестная причина завершения',
+            summary: 'Автоматически точную причину определить не удалось.',
+            detail: 'Обычно проблема видна в строках Exception или Caused by.',
+            fixKind: 'open_folder',
+            fixLabel: 'Открыть папку сборки',
+            fixPayload: '',
+          },
+        ],
+        excerpt: 'Connecting to friends-smp.aternos.me, 27552\nConnected to a vanilla server. Catching up missing behaviour.',
+      };
+    }
     return {
       found: true,
       sourceName: 'latest.log',
@@ -993,8 +1102,96 @@ const handlers = {
   async install_preset_mods({ presets }) {
     return { installed: presets || [], skipped: [] };
   },
-  async auto_install_missing_mod({ instanceId, slug }) {
-    return { installed: [slug], mods: (store.mods[instanceId] || []).slice() };
+  async auto_install_missing_mod({ instanceId, slug, targetVersion }) {
+    store._preflightFixed = true;
+    return { installed: [targetVersion ? `${slug} (${targetVersion})` : slug], mods: (store.mods[instanceId] || []).slice() };
+  },
+  async cleanup_scan_mods({ instanceId }) {
+    await sleep(320);
+    store._disabledMods = store._disabledMods || {};
+    const dis = store._disabledMods[instanceId] || [];
+    const cands = store._cleanupDone?.[instanceId]
+      ? []
+      : [
+          {
+            filename: 'MRU-1.0.4+1.20.1+forge.jar',
+            title: 'MRU',
+            version: '1.0.4',
+            kind: 'orphan_library',
+            severity: 'medium',
+            reason: 'Неиспользуемая библиотека — от неё не зависит ни один оставшийся мод',
+            fileSize: 287393,
+            autoSelected: true,
+          },
+          {
+            filename: 'yet_another_config_lib_v3-3.6.6+1.20.1-forge.jar',
+            title: 'YetAnotherConfigLib',
+            version: '3.6.6',
+            kind: 'orphan_library',
+            severity: 'medium',
+            reason: 'Неиспользуемая библиотека — от неё не зависит ни один оставшийся мод',
+            fileSize: 1105891,
+            autoSelected: true,
+          },
+          {
+            filename: 'waystones-forge-1.20.1-14.0.0.jar',
+            title: 'Waystones',
+            version: '14.0.0',
+            kind: 'duplicate',
+            severity: 'high',
+            reason: 'Дубликат «Waystones» — оставляем 14.1.21',
+            fileSize: 512000,
+            autoSelected: true,
+          },
+        ];
+    return {
+      totalMods: (store.mods[instanceId] || []).length + cands.length,
+      totalBytes: 8420000,
+      candidates: cands,
+      reclaimableBytes: cands.reduce((s, x) => s + x.fileSize, 0),
+      disabledMods: dis,
+      usedModrinth: true,
+      serverManifestName: 'Aternos друзей',
+    };
+  },
+  async cleanup_apply_mods({ instanceId, items }) {
+    await sleep(320);
+    store._disabledMods = store._disabledMods || {};
+    store._cleanupDone = store._cleanupDone || {};
+    store._cleanupDone[instanceId] = true;
+    const list = store._disabledMods[instanceId] || [];
+    for (const it of items || []) {
+      list.unshift({
+        storedName: it.filename,
+        originalName: it.filename,
+        title: it.title || it.filename,
+        kind: it.kind || 'orphan_library',
+        reason: it.reason || 'Отключён очисткой',
+        disabledAt: new Date().toISOString(),
+        fileSize: 380000,
+      });
+    }
+    store._disabledMods[instanceId] = list;
+    return {
+      disabledCount: (items || []).length,
+      deletedParts: 0,
+      freedBytes: 1905284,
+      disabledMods: list,
+      mods: (store.mods[instanceId] || []).slice(),
+    };
+  },
+  async cleanup_restore_mod({ instanceId, storedName }) {
+    await sleep(220);
+    store._disabledMods = store._disabledMods || {};
+    store._disabledMods[instanceId] = (store._disabledMods[instanceId] || []).filter((d) => d.storedName !== storedName);
+    return { disabledMods: store._disabledMods[instanceId], mods: (store.mods[instanceId] || []).slice() };
+  },
+  async cleanup_delete_disabled({ instanceId, storedNames }) {
+    await sleep(180);
+    store._disabledMods = store._disabledMods || {};
+    const drop = new Set(storedNames || []);
+    store._disabledMods[instanceId] = (store._disabledMods[instanceId] || []).filter((d) => !drop.has(d.storedName));
+    return store._disabledMods[instanceId];
   },
   async list_worlds() {
     return [
@@ -1026,17 +1223,54 @@ const handlers = {
     return [];
   },
   async open_screenshots_folder() {},
-  async save_server({ id, name, address, instanceId }) {
+  async save_server({ id, name, address, instanceId, extra }) {
     store.settings.servers = store.settings.servers || [];
+    const ext = extra || {};
     if (id) {
       const s = store.settings.servers.find((x) => x.id === id);
       if (s) {
         s.name = name;
         s.address = address;
         s.instanceId = instanceId || null;
+        if (ext.kind) s.kind = ext.kind;
+        if (ext.notes !== undefined) s.notes = ext.notes || '';
+        if (ext.remoteId !== undefined) s.remoteId = ext.remoteId || null;
+        if (ext.panelUrl !== undefined) s.panelUrl = ext.panelUrl || null;
+        if (ext.remoteDir !== undefined) s.remoteDir = ext.remoteDir || 'mods';
+        if (ext.localModsDir !== undefined) s.localModsDir = ext.localModsDir || null;
+        if (ext.sftpHost !== undefined) s.sftpHost = ext.sftpHost || null;
+        if (ext.sftpPort !== undefined) s.sftpPort = ext.sftpPort || 22;
+        if (ext.sftpUser !== undefined) s.sftpUser = ext.sftpUser || null;
+        if (ext.sftpKeyPath !== undefined) s.sftpKeyPath = ext.sftpKeyPath || null;
+        if (ext.localSoftware !== undefined) s.localSoftware = ext.localSoftware || null;
+        if (ext.localMcVersion !== undefined) s.localMcVersion = ext.localMcVersion || null;
+        if (ext.localMemoryMb !== undefined) s.localMemoryMb = ext.localMemoryMb || 2048;
+        if (ext.clearToken) s.hasToken = false;
+        else if (ext.token) s.hasToken = true;
       }
     } else {
-      store.settings.servers.push({ id: `srv-${Date.now()}`, name, address, instanceId: instanceId || null });
+      store.settings.servers.push({
+        id: `srv-${Date.now()}`,
+        name,
+        address,
+        instanceId: instanceId || null,
+        kind: ext.kind || 'companion',
+        notes: ext.notes || '',
+        remoteId: ext.remoteId || null,
+        panelUrl: ext.panelUrl || null,
+        remoteDir: ext.remoteDir || 'mods',
+        localModsDir: ext.localModsDir || null,
+        sftpHost: ext.sftpHost || null,
+        sftpPort: ext.sftpPort || 22,
+        sftpUser: ext.sftpUser || null,
+        sftpKeyPath: ext.sftpKeyPath || null,
+        localSoftware: ext.localSoftware || null,
+        localMcVersion: ext.localMcVersion || null,
+        localLoaderVersion: null,
+        localMemoryMb: ext.localMemoryMb || 2048,
+        hasToken: Boolean(ext.token),
+        cachedManifestAt: null,
+      });
     }
     return bootstrap();
   },
@@ -1045,7 +1279,373 @@ const handlers = {
     return bootstrap();
   },
   async ping_server({ address }) {
-    return { address, online: true, latencyMs: 28, playersOnline: 4, playersMax: 20, versionName: '1.21.1', motd: 'Демо-сервер Helios', favicon: null, error: null };
+    await sleep(160);
+    if (String(address).includes('aternos.me')) {
+      return { address, online: true, latencyMs: 42, playersOnline: 3, playersMax: 20, versionName: '1.21.1', motd: 'Выживание с друзьями · Fabric 1.21.1', favicon: null, error: null };
+    }
+    if (String(address).includes('exaroton.me')) {
+      return { address, online: true, latencyMs: 31, playersOnline: 5, playersMax: 16, versionName: '1.21.1', motd: 'Наш SMP · Сезон 3', favicon: null, error: null };
+    }
+    if (String(address).includes('example.com')) {
+      return { address, online: true, latencyMs: 24, playersOnline: 2, playersMax: 24, versionName: '1.20.1', motd: 'Pterodactyl · Forge 1.20.1', favicon: null, error: null };
+    }
+    return { address, online: false, latencyMs: null, playersOnline: 0, playersMax: 10, versionName: '1.21.1', motd: 'Локальный сервер Helios', favicon: null, error: 'офлайн' };
+  },
+  async exaroton_list_account_servers() {
+    await sleep(320);
+    return [
+      { id: 'exa9f2d1', name: 'Наш SMP', address: 'sunforge.exaroton.me', status: 1, software: 'Fabric', version: '1.21.1', motd: 'Сезон 3' },
+      { id: 'exa4c8a2', name: 'Архив 1.20', address: 'archive-20.exaroton.me', status: 0, software: 'Forge', version: '1.20.1', motd: 'Старый мир' },
+    ];
+  },
+  async server_remote_status({ serverId }) {
+    await sleep(220);
+    if (serverId === 'srv-exaroton') {
+      return {
+        state: 'online',
+        online: true,
+        playersOnline: 5,
+        playersMax: 16,
+        playerNames: ['Nova', 'Dima', 'Kirill', 'Liza', 'Max'],
+        software: 'Fabric',
+        version: '1.21.1',
+        motd: 'Наш SMP · Сезон 3',
+        address: 'sunforge.exaroton.me',
+        cpuPercent: null,
+        memoryMb: null,
+        memoryLimitMb: null,
+        diskMb: null,
+        uptimeSecs: 7840,
+      };
+    }
+    if (serverId === 'srv-ptero') {
+      return {
+        state: 'running',
+        online: true,
+        playersOnline: 2,
+        playersMax: 24,
+        playerNames: ['Nova', 'Tester'],
+        software: 'Forge',
+        version: '1.20.1',
+        motd: 'Pterodactyl · Forge',
+        address: 'play.example.com:25565',
+        cpuPercent: 34.2,
+        memoryMb: 3840,
+        memoryLimitMb: 6144,
+        diskMb: 1842,
+        uptimeSecs: 14920,
+      };
+    }
+    return {
+      state: store._localRunning ? 'online' : 'offline',
+      online: Boolean(store._localRunning),
+      playersOnline: store._localRunning ? 1 : 0,
+      playersMax: 10,
+      playerNames: store._localRunning ? ['Nova'] : [],
+      software: 'fabric',
+      version: '1.21.1',
+      motd: 'Локальный сервер Helios',
+      address: '127.0.0.1:25565',
+      cpuPercent: null,
+      memoryMb: null,
+      memoryLimitMb: null,
+      diskMb: null,
+      uptimeSecs: store._localRunning ? 124 : null,
+    };
+  },
+  async server_power({ serverId, signal }) {
+    await sleep(300);
+    if (serverId === 'srv-local') {
+      if (signal === 'start' || signal === 'restart') {
+        store._localRunning = true;
+        emit('server-log', { serverId, line: '[12:15:01] [Server thread/INFO]: Starting Minecraft server on *:25565' });
+        emit('server-log', { serverId, line: '[12:15:04] [Server thread/INFO]: Done (2.812s)! For help, type "help"' });
+      } else {
+        store._localRunning = false;
+        emit('server-exit', { serverId, code: 0 });
+      }
+    }
+  },
+  async server_send_command({ serverId, command }) {
+    await sleep(140);
+    if (serverId === 'srv-local') {
+      emit('server-log', { serverId, line: `[12:16:02] [Server thread/INFO]: Executed "${command}" -> There are 1 of a max of 10 players online: Nova` });
+    }
+    return 'Команда отправлена';
+  },
+  async server_read_log({ serverId }) {
+    await sleep(180);
+    return [
+      `[12:10:01] [main/INFO] Loading Minecraft 1.21.1 with Fabric Loader 0.16.5`,
+      `[12:10:04] [main/INFO] Loading 42 mods: fabric-api, lithium, ferritecore, voicechat...`,
+      `[12:10:08] [Server thread/INFO] Starting minecraft server version 1.21.1`,
+      `[12:10:12] [Server thread/INFO] Preparing level "world"`,
+      `[12:10:15] [Server thread/INFO] Done (3.412s)! For help, type "help"`,
+      serverId === 'srv-exaroton' ? `[12:12:41] [Server thread/INFO] Dima joined the game` : `[12:12:41] [Server thread/INFO] Server ready for connections`,
+    ].join('\n');
+  },
+  async server_sync_diff({ serverId }) {
+    await sleep(280);
+    const srv = (store.settings.servers || []).find((s) => s.id === serverId);
+    const source = srv?.kind === 'companion' ? 'mrpack' : srv?.kind || 'manifest';
+    return {
+      manifest: {
+        schemaVersion: 1,
+        name: srv?.name || 'Сервер',
+        mcVersion: '1.21.1',
+        loader: 'fabric',
+        createdAt: nowIso(0, 1),
+        source,
+        mods: [
+          { filename: 'lithium-fabric-0.15.3+mc1.21.1.jar', slug: 'lithium', title: 'Lithium', version: '0.15.3' },
+          { filename: 'voicechat-fabric-1.21.1-2.5.26.jar', slug: 'simple-voice-chat', title: 'Simple Voice Chat', version: '2.5.26' },
+          { filename: 'fabric-api-0.105.0+1.21.1.jar', slug: 'fabric-api', title: 'Fabric API', version: '0.105.0' },
+          { filename: 'ferritecore-7.0.2-hotfix-fabric.jar', slug: 'ferritecore', title: 'FerriteCore', version: '7.0.2' },
+        ],
+      },
+      diff: {
+        matchedCount: 1,
+        matched: [
+          { filename: 'lithium-fabric-0.15.3+mc1.21.1.jar', slug: 'lithium', title: 'Lithium', version: '0.15.3' },
+        ],
+        missingOnClient: [
+          { filename: 'voicechat-fabric-1.21.1-2.5.26.jar', slug: 'simple-voice-chat', title: 'Simple Voice Chat', version: '2.5.26', projectId: '9eGKb6K1' },
+          { filename: 'fabric-api-0.105.0+1.21.1.jar', slug: 'fabric-api', title: 'Fabric API', version: '0.105.0', projectId: 'P7dR8mSH' },
+        ],
+        missingOnServer: [
+          { filename: 'c2me-fabric-0.3.0.jar', slug: 'c2me-fabric', title: 'C2ME (Fabric)', version: '0.3.0', projectId: 'R6F2Y6gG' },
+        ],
+        versionMismatches: [
+          {
+            key: 'ferritecore',
+            title: 'FerriteCore',
+            client: { filename: 'ferritecore-7.0.0-fabric.jar', slug: 'ferritecore', title: 'FerriteCore', version: '7.0.0' },
+            server: { filename: 'ferritecore-7.0.2-hotfix-fabric.jar', slug: 'ferritecore', title: 'FerriteCore', version: '7.0.2' },
+          },
+        ],
+        clientOnlySkipped: [
+          { filename: 'sodium-fabric-0.8.15+mc1.21.1.jar', slug: 'sodium', title: 'Sodium', clientOnly: true, clientOnlyReason: 'рендер-движок клиента' },
+          { filename: 'iris-fabric-1.8.12+mc1.21.1.jar', slug: 'iris', title: 'Iris Shaders', clientOnly: true, clientOnlyReason: 'шейдеры клиента' },
+        ],
+      },
+      clientCount: 5,
+      serverCount: 4,
+      error: null,
+    };
+  },
+  async server_import_manifest() {
+    await sleep(300);
+    return { schemaVersion: 1, name: 'Импорт SMP', mcVersion: '1.21.1', loader: 'fabric', createdAt: new Date().toISOString(), source: 'mrpack', mods: [{ filename: 'voicechat-fabric.jar' }, { filename: 'fabric-api.jar' }] };
+  },
+  async server_export_manifest() {
+    await sleep(240);
+    return 'C:\\Users\\Nova\\Downloads\\sunforge-server-mods.json';
+  },
+  async server_export_mods_zip() {
+    await sleep(320);
+    return { path: 'C:\\Users\\Nova\\Downloads\\sunforge-server-mods.zip', included: 18, skippedClient: 5 };
+  },
+  async server_upload_mods({ filenames }) {
+    await sleep(480);
+    return { ok: filenames || [], failed: [] };
+  },
+  async server_delete_mod() {
+    await sleep(220);
+  },
+  async server_install_missing_on_client({ queries }) {
+    await sleep(600);
+    return { ok: queries || [], failed: [] };
+  },
+  async server_preflight_check() {
+    await sleep(220);
+    const params = new URLSearchParams(location.search);
+    const mode = store._preflightFixed ? 'ready' : (params.get('mockPreflight') || 'issues');
+    if (mode === 'ready') {
+      return {
+        status: 'ready',
+        headline: 'Готово к запуску',
+        detail: 'Minecraft 1.20.1 и все моды сервера (10) совпадают. Пропущено серверных/необязательных: 13.',
+        source: 'forge_ping',
+        serverOnline: true,
+        latencyMs: 80,
+        serverMcVersion: '1.20.1',
+        serverLoader: 'forge',
+        clientMcVersion: '1.20.1',
+        clientLoader: 'forge',
+        checkedCount: 10,
+        ignoredCount: 13,
+        truncated: false,
+        missingMods: [],
+        versionMismatches: [],
+      };
+    }
+    if (mode === 'offline') {
+      return {
+        status: 'offline',
+        headline: 'Сервер выключен',
+        detail: 'Включите сервер, чтобы Helios заранее проверил все моды и версии до запуска игры — или импортируйте .mrpack/JSON.',
+        source: 'none',
+        serverOnline: false,
+        latencyMs: null,
+        serverMcVersion: null,
+        serverLoader: null,
+        clientMcVersion: '1.20.1',
+        clientLoader: 'forge',
+        checkedCount: 0,
+        ignoredCount: 0,
+        truncated: false,
+        missingMods: [],
+        versionMismatches: [],
+      };
+    }
+    return {
+      status: 'issues',
+      headline: 'Нужно поправить перед входом (2)',
+      detail: 'Helios заранее сравнил ваши моды с сервером (10 проверено, 13 серверных/оптимизационных пропущено). Нажмите «Исправить автоматически» — все нужные версии поставятся разом.',
+      source: 'forge_ping',
+      serverOnline: true,
+      latencyMs: 80,
+      serverMcVersion: '1.20.1',
+      serverLoader: 'forge',
+      clientMcVersion: '1.20.1',
+      clientLoader: 'forge',
+      checkedCount: 10,
+      ignoredCount: 13,
+      truncated: false,
+      missingMods: [
+        {
+          modId: 'carryon',
+          slug: 'carry-on',
+          title: 'Carry On',
+          clientVersion: null,
+          targetVersion: '2.1.2.7',
+          required: true,
+          reason: 'Обязательный мод сервера — отсутствует на ПК',
+        },
+      ],
+      versionMismatches: [
+        {
+          modId: 'sophisticatedbackpacks',
+          slug: 'sophisticated-backpacks',
+          title: 'Sophisticated Backpacks',
+          clientVersion: '3.26.27.2293',
+          targetVersion: '3.26.22.2264',
+          required: true,
+          reason: 'У вас 3.26.27.2293, на сервере 3.26.22.2264',
+        },
+      ],
+    };
+  },
+  async server_analyze_kick() {
+    await sleep(280);
+    const params = new URLSearchParams(location.search);
+    const kind = window.__mockKickKind || params.get('mockKick') || 'mod_mismatch';
+    if (kind === 'dyn_ip') {
+      return {
+        found: true,
+        kind: 'dyn_ip',
+        title: 'Aternos попросил динамический адрес',
+        summary: 'Вместо обычного адреса сервер просит зайти через spookfish.aternos.host:27552.',
+        detail: 'Нажмите «Войти через этот адрес» — Helios сразу запустит игру напрямую. Чтобы постоянно заходить по *.aternos.me, можно сменить DNS в Windows на 1.1.1.1 или 8.8.8.8.',
+        missingSlugs: [],
+        suggestedAddress: 'spookfish.aternos.host:27552',
+        excerpt: 'Try to connect using this address:\nspookfish.aternos.host:27552\naternos.org/connect',
+      };
+    }
+    if (kind === 'aternos_redirect_hint') {
+      return {
+        found: true,
+        kind: 'aternos_redirect_hint',
+        title: 'Aternos отклонил вход на уровне прокси',
+        summary: 'Minecraft не записывает текст экрана Aternos в latest.log — обычно там указан временный адрес вида *.aternos.host:порт.',
+        detail: 'Вставьте ниже адрес (или весь текст ошибки с экрана игры) — Helios сам вытащит *.aternos.host:порт и зайдёт через него. Постоянное решение: DNS 1.1.1.1 или 8.8.8.8.',
+        missingSlugs: [],
+        suggestedAddress: null,
+        excerpt: 'Connecting to friends-smp.aternos.me, 27552\nConnected to a vanilla server. Catching up missing behaviour.',
+      };
+    }
+    if (kind === 'mod_version_mismatch') {
+      return {
+        found: true,
+        kind: 'mod_version_mismatch',
+        title: 'Не совпадают версии модов с сервером',
+        summary: 'Разные версии: sophisticated-backpacks (сервер: 3.26.22.2264), sophisticated-core (сервер: 1.5.42.2509).',
+        detail: 'Helios прочитал debug.log и знает точные версии сервера. Нажмите «Исправить автоматически» — он скачает нужные версии с Modrinth и уберёт старые файлы в отключённые.',
+        missingSlugs: [],
+        versionFixes: [
+          { modId: 'sophisticatedbackpacks', slug: 'sophisticated-backpacks', targetVersion: '3.26.22.2264' },
+          { modId: 'sophisticatedcore', slug: 'sophisticated-core', targetVersion: '1.5.42.2509' },
+        ],
+        serverModIds: ['sophisticatedbackpacks', 'sophisticatedcore', 'waystones', 'corpse'],
+        suggestedAddress: null,
+        excerpt: "Channel 'sophisticatedbackpacks:channel' : Version test of '3.26.22.2264' from server : REJECTED\nChannel 'sophisticatedcore:channel' : Version test of '1.5.42.2509' from server : REJECTED",
+      };
+    }
+    if (kind === 'auth') {
+      return {
+        found: true,
+        kind: 'auth',
+        title: 'Сервер требует лицензию Microsoft',
+        summary: 'У сервера включён режим online-mode=true, а сейчас используется локальный профиль.',
+        detail: 'Войдите через Microsoft в Helios или включите пиратский режим в настройках сервера.',
+        missingSlugs: [],
+        suggestedAddress: null,
+        excerpt: 'Disconnected: Failed to verify username!',
+      };
+    }
+    return {
+      found: true,
+      kind: 'mod_mismatch',
+      title: 'Не совпадают моды с сервером',
+      summary: 'Обнаружено несовпадение по модам: simple-voice-chat, waystones.',
+      detail: 'Нажмите «Исправить автоматически» ниже — Helios скачает недостающие моды вместе с зависимостями.',
+      missingSlugs: ['simple-voice-chat', 'waystones'],
+      suggestedAddress: null,
+      excerpt: 'Internal Exception: incompatible mod set — missing voicechat, waystones',
+    };
+  },
+  async pick_folder_for_server() {
+    return 'D:\\MinecraftServer\\mods';
+  },
+  async pick_ssh_key_file() {
+    return 'C:\\Users\\Nova\\.ssh\\id_ed25519';
+  },
+  async local_server_get_info() {
+    await sleep(140);
+    return {
+      jarReady: true,
+      eulaAccepted: true,
+      running: Boolean(store._localRunning),
+      pid: store._localRunning ? 24112 : null,
+      properties: {
+        motd: 'Локальный сервер Helios',
+        serverPort: 25565,
+        maxPlayers: 10,
+        onlineMode: true,
+        difficulty: 'normal',
+        gamemode: 'survival',
+        pvp: true,
+        whiteList: false,
+        viewDistance: 10,
+        levelName: 'world',
+      },
+      dir: 'C:\\Users\\Nova\\AppData\\Roaming\\Helios\\local-servers\\srv-local',
+    };
+  },
+  async local_server_prepare({ software, mcVersion }) {
+    await sleep(500);
+    return `${software} · ${mcVersion}`;
+  },
+  async local_server_save_props({ props }) {
+    await sleep(220);
+    return props;
+  },
+  async local_server_backup_world() {
+    await sleep(420);
+    return 'world-20261226-061000.zip';
+  },
+  async local_server_open_folder() {
+    return null;
   },
   async export_instance_mrpack() {
     return null;

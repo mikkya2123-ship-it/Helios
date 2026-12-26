@@ -257,3 +257,20 @@ export function copyText(text) {
   }
   return Promise.resolve();
 }
+
+export function extractServerAddressFromText(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return '';
+  const validPort = (addr) => {
+    const idx = addr.lastIndexOf(':');
+    if (idx === -1) return true;
+    const p = Number(addr.slice(idx + 1));
+    return Number.isInteger(p) && p >= 1 && p <= 65535;
+  };
+  const aternosMatch = txt.match(/\b([a-z0-9-]+\.aternos\.host(?::\d{1,5})?)\b/i);
+  if (aternosMatch && validPort(aternosMatch[1])) return aternosMatch[1];
+  const hostPortMatch = txt.match(/\b([a-z0-9.-]+\.[a-z]{2,}:\d{1,5})\b/i);
+  if (hostPortMatch && validPort(hostPortMatch[1])) return hostPortMatch[1];
+  if (/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(txt) && txt.includes('.') && validPort(txt)) return txt;
+  return '';
+}

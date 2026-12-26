@@ -53,7 +53,7 @@ export function openAccountModal(ctx, { focusMs = false } = {}) {
           <div class="ac-meta">${
             acc.loggedIn
               ? acc.offline
-                ? 'Локальный профиль · только одиночная игра и LAN без проверки лицензий. Серверы с online-mode не пустят.'
+                ? 'Локальный профиль · одиночная игра, LAN и серверы с online-mode=false. Серверы с проверкой лицензии Microsoft не пустят.'
                 : `Microsoft-аккаунт · лицензия подтверждена · UUID ${esc((acc.uuid || '').slice(0, 8))}…`
               : 'Войдите через Microsoft (лицензия) или создайте локальный профиль для офлайн-игры.'
           }</div>
@@ -72,7 +72,7 @@ export function openAccountModal(ctx, { focusMs = false } = {}) {
           ? `<div class="notice notice-offline">
               ${icon('info', 17)}
               <div class="notice-body">
-                <div><strong>Онлайн-серверы:</strong> для серверов с проверкой лицензии (<code>online-mode=true</code>) нужен вход через Microsoft ниже. Для игры с друзьями через локальный мир можно найти в SolsticeMods моды <strong>e4mc</strong>, <strong>World Host</strong> или <strong>LAN Server Properties</strong>.</div>
+                <div><strong>Онлайн-серверы:</strong> серверы с <code>online-mode=false</code> (LAN, Aternos в офлайн-режиме и т. п.) работают и с локальным профилем. Для серверов с проверкой лицензии (<code>online-mode=true</code>) нужен вход через Microsoft ниже. Для игры с друзьями в своём мире подойдут моды <strong>e4mc</strong>, <strong>World Host</strong> или <strong>LAN Server Properties</strong>.</div>
                 <div class="notice-actions">
                   <button type="button" class="btn btn-ghost btn-sm" data-focus-ms>${icon('shield', 14)} Войти через Microsoft</button>
                   <button type="button" class="btn btn-quiet btn-sm" data-coop-search="e4mc">${icon('search', 14)} e4mc</button>

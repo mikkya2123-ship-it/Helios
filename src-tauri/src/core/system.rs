@@ -241,6 +241,114 @@ pub fn pick_mrpack_save_dialog(_default_name: &str) -> AppResult<Option<String>>
     Err(AppError::msg("Диалог сохранения поддерживается только в Windows-сборке"))
 }
 
+#[cfg(windows)]
+pub fn pick_open_file_dialog(title: &str, filter: &str) -> AppResult<Option<String>> {
+    use std::os::windows::process::CommandExt;
+    let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = $env:HELIOS_DLG_TITLE
+$dlg.Filter = $env:HELIOS_DLG_FILTER
+$dlg.CheckFileExists = $true
+$dlg.Multiselect = $false
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  Write-Output $dlg.FileName
+}
+"#;
+    let output = std::process::Command::new(powershell_exe())
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+        .env("HELIOS_DLG_TITLE", title)
+        .env("HELIOS_DLG_FILTER", filter)
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| AppError::msg(format!("Не удалось открыть диалог выбора файла: {e}")))?;
+    if !output.status.success() {
+        return Err(AppError::msg("Не удалось открыть диалог выбора файла"));
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if path.is_empty() { None } else { Some(path) })
+}
+
+#[cfg(not(windows))]
+pub fn pick_open_file_dialog(_title: &str, _filter: &str) -> AppResult<Option<String>> {
+    Err(AppError::msg("Диалог выбора файла поддерживается только в Windows-сборке"))
+}
+
+#[cfg(windows)]
+pub fn pick_save_file_dialog(title: &str, filter: &str, default_ext: &str, default_name: &str) -> AppResult<Option<String>> {
+    use std::os::windows::process::CommandExt;
+    let safe_default: String = default_name
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
+        .take(64)
+        .collect();
+    let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.SaveFileDialog
+$dlg.Title = $env:HELIOS_DLG_TITLE
+$dlg.Filter = $env:HELIOS_DLG_FILTER
+$dlg.DefaultExt = $env:HELIOS_DLG_EXT
+$dlg.AddExtension = $true
+$dlg.OverwritePrompt = $true
+$dlg.FileName = $env:HELIOS_SAVE_NAME
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  Write-Output $dlg.FileName
+}
+"#;
+    let output = std::process::Command::new(powershell_exe())
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+        .env("HELIOS_DLG_TITLE", title)
+        .env("HELIOS_DLG_FILTER", filter)
+        .env("HELIOS_DLG_EXT", default_ext)
+        .env("HELIOS_SAVE_NAME", safe_default)
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| AppError::msg(format!("Не удалось открыть диалог сохранения: {e}")))?;
+    if !output.status.success() {
+        return Err(AppError::msg("Не удалось открыть диалог сохранения"));
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if path.is_empty() { None } else { Some(path) })
+}
+
+#[cfg(not(windows))]
+pub fn pick_save_file_dialog(_title: &str, _filter: &str, _default_ext: &str, _default_name: &str) -> AppResult<Option<String>> {
+    Err(AppError::msg("Диалог сохранения поддерживается только в Windows-сборке"))
+}
+
+#[cfg(windows)]
+pub fn pick_folder_dialog(description: &str) -> AppResult<Option<String>> {
+    use std::os::windows::process::CommandExt;
+    let script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+$dlg.Description = $env:HELIOS_DLG_TITLE
+$dlg.ShowNewFolderButton = $true
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+  [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+  Write-Output $dlg.SelectedPath
+}
+"#;
+    let output = std::process::Command::new(powershell_exe())
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+        .env("HELIOS_DLG_TITLE", description)
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| AppError::msg(format!("Не удалось открыть выбор папки: {e}")))?;
+    if !output.status.success() {
+        return Err(AppError::msg("Не удалось открыть выбор папки"));
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if path.is_empty() { None } else { Some(path) })
+}
+
+#[cfg(not(windows))]
+pub fn pick_folder_dialog(_description: &str) -> AppResult<Option<String>> {
+    Err(AppError::msg("Выбор папки поддерживается только в Windows-сборке"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::SystemMemoryInfo;

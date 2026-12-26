@@ -1,3 +1,4 @@
+import { openCleanupModal } from './cleanup-modal.js';
 import { icon } from '../icons.js';
 import {
   esc,
@@ -222,6 +223,7 @@ export function createModsView(ctx) {
           ? `<div class="scope-line installed-scope">
               <span class="scope-left">${icon('layers', 14)} Установлено в <strong>${esc(target().name)}</strong></span>
               <div class="installed-tools">
+                <button type="button" class="btn btn-ghost btn-sm" data-open-cleanup>${icon('sparkles', 13)} Убрать ненужные</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-check-updates>${icon('refresh', 13)} Проверить обновления</button>
                 <button type="button" class="btn btn-quiet btn-sm" data-toggle-backups>${icon('undo', 13)} Откаты</button>
               </div>
@@ -948,6 +950,16 @@ export function createModsView(ctx) {
         updateResultsDom();
         return;
       }
+      if (btn.matches('[data-open-cleanup]')) {
+        const t = target();
+        if (t) {
+          openCleanupModal(ctx, t.id, () => {
+            syncInstalledBadge();
+            void loadInstalled();
+          });
+        }
+        return;
+      }
       if (btn.matches('[data-check-updates]')) {
         void runCheckModUpdates(btn);
         return;
@@ -1036,6 +1048,18 @@ export function createModsView(ctx) {
           syncInstalledBadge();
           ctx.toast('Файл удалён.', 'success');
           void loadInstalled();
+          if (projectType === 'mod') {
+            void ctx.api
+              .invoke('cleanup_scan_mods', { instanceId: t.id })
+              .then((rep) => {
+                const orphans = (rep?.candidates || []).filter((c) => c.kind === 'orphan_library');
+                if (orphans.length) {
+                  const names = orphans.slice(0, 3).map((c) => c.title).join(', ');
+                  ctx.toast(`Остались неиспользуемые библиотеки: ${names}${orphans.length > 3 ? '…' : ''}. Нажмите «Убрать ненужные».`, 'info', 6200);
+                }
+              })
+              .catch(() => {});
+          }
         } catch (error) {
           btn.disabled = false;
           ctx.toast(normalizeError(error), 'error');

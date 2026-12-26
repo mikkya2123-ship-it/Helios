@@ -5,6 +5,11 @@ use crate::core::crash::{self, CrashAnalysis};
 use crate::core::error::{AppError, AppResult};
 use crate::core::launch::{self, QuickPlay};
 use crate::core::loaders::{self, LoaderVersion};
+use crate::core::local_server::{self, ServerProperties};
+use crate::core::mod_cleanup::{
+    self, CleanupActionItem, CleanupApplyOutcome, CleanupRestoreOutcome, DisabledModRecord,
+    ModCleanupReport,
+};
 use crate::core::models::{
     ActiveSkin, BootstrapData, FavoriteServer, Instance, PendingDevice, ProgressEvent, Resolution,
     RunningGame, LAUNCHER_VERSION,
@@ -16,7 +21,12 @@ use crate::core::modrinth::{
 use crate::core::paths::Paths;
 use crate::core::prepare;
 use crate::core::progress::Progress;
+use crate::core::remote_hosts::{self, ExarotonServerSummary, RemoteServerStatus};
+use crate::core::secrets;
+use crate::core::server_sync::{self, KickDiagnosis, ModSyncDiff, ServerManifest};
 use crate::core::servers::{self, ServerPingResult};
+use crate::core::servers_dat;
+use crate::core::state::RunningLocalServer;
 use crate::core::skins::{self, ApplySkinOutcome, SavedSkin, SkinSearchResult, SkinTag};
 use crate::core::state::AppState;
 use crate::core::system;
@@ -983,6 +993,21 @@ async fn launch_inner(
     ) {
         eprintln!("[helios] local skin sync failed: {err}");
     }
+    if !settings.servers.is_empty() {
+        let saved_pairs: Vec<(String, String)> = settings
+            .servers
+            .iter()
+            .map(|s| (s.name.clone(), s.address.clone()))
+            .collect();
+        if let Err(err) = servers_dat::merge_into_instance(&state.paths, &instance.id, &saved_pairs) {
+            eprintln!("[helios] servers.dat sync failed: {err}");
+        }
+    }
+    if fresh_session.kind != "microsoft" {
+        if let Err(err) = servers_dat::seed_popular_if_needed(&state.paths, &instance.id) {
+            eprintln!("[helios] popular servers.dat seed failed: {err}");
+        }
+    }
 
     let plan = launch::build_launch_plan(
         &state.paths,
@@ -1328,6 +1353,7 @@ async fn auto_install_missing_mod(
     instance_id: String,
     slug: String,
     task_id: String,
+    target_version: Option<String>,
 ) -> Result<AutoFixModOutcome, String> {
     let inst = state
         .find_instance(&instance_id)
@@ -1339,7 +1365,11 @@ async fn auto_install_missing_mod(
         return Err("Подождите завершения текущей операции с инстансом".into());
     }
     let progress = progress_for(&app, &task_id);
-    match modrinth::resolve_and_install_missing_mod(&state.paths, &inst, &slug, &progress).await {
+    let res = match target_version.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(ver) => modrinth::resolve_and_install_mod_version(&state.paths, &inst, &slug, ver, &progress).await,
+        None => modrinth::resolve_and_install_missing_mod(&state.paths, &inst, &slug, &progress).await,
+    };
+    match res {
         Ok(installed) => Ok(AutoFixModOutcome {
             installed,
             mods: modrinth::read_installed_mods(&state.paths, &instance_id),
@@ -2026,6 +2056,52 @@ fn open_screenshots_folder(state: State<'_, AppState>, instance_id: String) -> R
     }
 }
 
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+struct ServerSaveExtra {
+    kind: Option<String>,
+    notes: Option<String>,
+    remote_id: Option<String>,
+    panel_url: Option<String>,
+    remote_dir: Option<String>,
+    local_mods_dir: Option<String>,
+    sftp_host: Option<String>,
+    sftp_port: Option<u16>,
+    sftp_user: Option<String>,
+    sftp_key_path: Option<String>,
+    local_software: Option<String>,
+    local_mc_version: Option<String>,
+    local_loader_version: Option<String>,
+    local_memory_mb: Option<u32>,
+    token: Option<String>,
+    clear_token: Option<bool>,
+}
+
+fn normalize_server_kind(raw: Option<&str>) -> String {
+    match raw.unwrap_or("companion").trim().to_ascii_lowercase().as_str() {
+        "exaroton" => "exaroton".into(),
+        "pterodactyl" => "pterodactyl".into(),
+        "sftp" => "sftp".into(),
+        "folder" => "folder".into(),
+        "local" => "local".into(),
+        _ => "companion".into(),
+    }
+}
+
+fn find_server(state: &AppState, id: &str) -> Result<FavoriteServer, String> {
+    state
+        .runtime
+        .lock()
+        .map_err(|_| lock_err().to_string())?
+        .store
+        .settings
+        .servers
+        .iter()
+        .find(|s| s.id == id)
+        .cloned()
+        .ok_or_else(|| "Сервер не найден".to_string())
+}
+
 #[tauri::command]
 fn save_server(
     state: State<'_, AppState>,
@@ -2033,13 +2109,32 @@ fn save_server(
     name: String,
     address: String,
     instance_id: Option<String>,
+    extra: Option<ServerSaveExtra>,
 ) -> Result<BootstrapData, String> {
     let clean_name = name.trim().to_string();
     if clean_name.is_empty() || clean_name.chars().count() > 48 {
         return Err("Название сервера должно быть от 1 до 48 символов".into());
     }
-    let (_, _, normalized) = servers::parse_server_address(&address).map_err(|e| e.to_string())?;
+    let ext = extra.unwrap_or_default();
+    let kind = normalize_server_kind(ext.kind.as_deref());
+    let addr_in = if address.trim().is_empty() && kind == "local" {
+        "127.0.0.1:25565".to_string()
+    } else {
+        address
+    };
+    let (_, _, normalized) = servers::parse_server_address(&addr_in).map_err(|e| e.to_string())?;
+    let panel_url = match ext.panel_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(u) => Some(remote_hosts::validate_panel_url(u).map_err(|e| e.to_string())?),
+        None => None,
+    };
+    let remote_dir = match ext.remote_dir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(d) => Some(remote_hosts::validate_remote_dir(Some(d)).map_err(|e| e.to_string())?),
+        None => None,
+    };
     let inst_ref = instance_id.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let clean_opt = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+
+    let saved_id;
     let snapshot = {
         let guard = state.runtime.lock().map_err(|_| lock_err().to_string())?;
         let mut next = guard.store.clone();
@@ -2048,6 +2143,49 @@ fn save_server(
                 existing.name = clean_name;
                 existing.address = normalized;
                 existing.instance_id = inst_ref;
+                if ext.kind.is_some() {
+                    existing.kind = kind;
+                }
+                if ext.notes.is_some() {
+                    existing.notes = ext.notes.unwrap_or_default().chars().take(240).collect();
+                }
+                if ext.remote_id.is_some() {
+                    existing.remote_id = clean_opt(ext.remote_id);
+                }
+                if ext.panel_url.is_some() {
+                    existing.panel_url = panel_url;
+                }
+                if ext.remote_dir.is_some() {
+                    existing.remote_dir = remote_dir;
+                }
+                if ext.local_mods_dir.is_some() {
+                    existing.local_mods_dir = clean_opt(ext.local_mods_dir);
+                }
+                if ext.sftp_host.is_some() {
+                    existing.sftp_host = clean_opt(ext.sftp_host);
+                }
+                if ext.sftp_port.is_some() {
+                    existing.sftp_port = ext.sftp_port.map(|p| p.clamp(1, 65535));
+                }
+                if ext.sftp_user.is_some() {
+                    existing.sftp_user = clean_opt(ext.sftp_user);
+                }
+                if ext.sftp_key_path.is_some() {
+                    existing.sftp_key_path = clean_opt(ext.sftp_key_path);
+                }
+                if ext.local_software.is_some() {
+                    existing.local_software = clean_opt(ext.local_software);
+                }
+                if ext.local_mc_version.is_some() {
+                    existing.local_mc_version = clean_opt(ext.local_mc_version);
+                }
+                if ext.local_loader_version.is_some() {
+                    existing.local_loader_version = clean_opt(ext.local_loader_version);
+                }
+                if ext.local_memory_mb.is_some() {
+                    existing.local_memory_mb = ext.local_memory_mb.map(|m| m.clamp(512, 16384));
+                }
+                saved_id = existing.id.clone();
             } else {
                 return Err("Сервер не найден".into());
             }
@@ -2055,15 +2193,40 @@ fn save_server(
             if next.settings.servers.len() >= 40 {
                 return Err("Можно сохранить не более 40 серверов".into());
             }
+            let new_id = Uuid::new_v4().to_string();
+            saved_id = new_id.clone();
             next.settings.servers.push(FavoriteServer {
-                id: Uuid::new_v4().to_string(),
+                id: new_id,
                 name: clean_name,
                 address: normalized,
                 instance_id: inst_ref,
+                kind,
+                notes: ext.notes.unwrap_or_default().chars().take(240).collect(),
+                remote_id: clean_opt(ext.remote_id),
+                panel_url,
+                remote_dir,
+                local_mods_dir: clean_opt(ext.local_mods_dir),
+                sftp_host: clean_opt(ext.sftp_host),
+                sftp_port: ext.sftp_port.map(|p| p.clamp(1, 65535)),
+                sftp_user: clean_opt(ext.sftp_user),
+                sftp_key_path: clean_opt(ext.sftp_key_path),
+                local_software: clean_opt(ext.local_software),
+                local_mc_version: clean_opt(ext.local_mc_version),
+                local_loader_version: clean_opt(ext.local_loader_version),
+                local_memory_mb: ext.local_memory_mb.map(|m| m.clamp(512, 16384)),
+                has_token: false,
+                cached_manifest_at: None,
             });
         }
         next
     };
+
+    if ext.clear_token.unwrap_or(false) {
+        let _ = secrets::delete_server_token(&state.paths, &saved_id);
+    } else if let Some(tok) = ext.token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        secrets::set_server_token(&state.paths, &saved_id, tok).map_err(|e| e.to_string())?;
+    }
+
     to_err(state.write_store(&snapshot))?;
     {
         let mut guard = state.runtime.lock().map_err(|_| lock_err().to_string())?;
@@ -2073,7 +2236,26 @@ fn save_server(
 }
 
 #[tauri::command]
-fn delete_server(state: State<'_, AppState>, id: String) -> Result<BootstrapData, String> {
+async fn delete_server(state: State<'_, AppState>, id: String) -> Result<BootstrapData, String> {
+    // Stop running local server if present
+    let running_pid = {
+        state
+            .runtime
+            .lock()
+            .ok()
+            .and_then(|mut g| g.local_servers.remove(&id).map(|s| s.pid))
+    };
+    #[cfg(windows)]
+    if let Some(pid) = running_pid {
+        let _ = tokio::process::Command::new(system_exe("taskkill.exe"))
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .await;
+    }
+    let _ = secrets::delete_server_token(&state.paths, &id);
+    server_sync::delete_cached_manifest(&state.paths, &id);
+
     let snapshot = {
         let guard = state.runtime.lock().map_err(|_| lock_err().to_string())?;
         let mut next = guard.store.clone();
@@ -2091,6 +2273,796 @@ fn delete_server(state: State<'_, AppState>, id: String) -> Result<BootstrapData
 #[tauri::command]
 async fn ping_server(address: String) -> ServerPingResult {
     servers::ping_server(address).await
+}
+
+#[tauri::command]
+async fn exaroton_list_account_servers(
+    state: State<'_, AppState>,
+    token: Option<String>,
+    server_id: Option<String>,
+) -> Result<Vec<ExarotonServerSummary>, String> {
+    let tok = match token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(t) => t.to_string(),
+        None => {
+            let sid = server_id.unwrap_or_default();
+            secrets::get_server_token(&state.paths, &sid)
+                .ok_or_else(|| "Введите API-токен exaroton".to_string())?
+        }
+    };
+    remote_hosts::exaroton_list_servers(&tok)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn server_remote_status(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<RemoteServerStatus, String> {
+    let srv = find_server(&state, &server_id)?;
+    if srv.kind == "local" {
+        let running_opt = state
+            .runtime
+            .lock()
+            .ok()
+            .and_then(|g| g.local_servers.get(&server_id).map(|r| r.started_at));
+        let props = local_server::read_properties(&state.paths, &server_id).unwrap_or_default();
+        let uptime = running_opt.map(|st| Utc::now().timestamp().saturating_sub(st) as u64);
+        let online = running_opt.is_some();
+        let mut ping_online = false;
+        let mut players_on = 0;
+        let mut players_max = props.max_players as u64;
+        if online {
+            let p = servers::ping_server(format!("127.0.0.1:{}", props.server_port)).await;
+            ping_online = p.online;
+            players_on = p.players_online;
+            if p.players_max > 0 {
+                players_max = p.players_max;
+            }
+        }
+        return Ok(RemoteServerStatus {
+            state: if ping_online {
+                "online".into()
+            } else if online {
+                "starting".into()
+            } else {
+                "offline".into()
+            },
+            online: ping_online,
+            players_online: players_on,
+            players_max,
+            software: srv.local_software.unwrap_or_else(|| "vanilla".into()),
+            version: srv.local_mc_version.unwrap_or_default(),
+            motd: props.motd,
+            address: format!("127.0.0.1:{}", props.server_port),
+            uptime_secs: uptime,
+            ..Default::default()
+        });
+    }
+    remote_hosts::remote_status(&state.paths, &srv)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn server_power(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    server_id: String,
+    signal: String,
+) -> Result<(), String> {
+    let srv = find_server(&state, &server_id)?;
+    let sig = remote_hosts::validate_power_signal(&signal).map_err(|e| e.to_string())?;
+    if srv.kind == "local" {
+        return local_server_power_inner(&app, &state, &srv, sig).await;
+    }
+    remote_hosts::remote_power(&state.paths, &srv, sig)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn stop_local_server_inner(
+    state: &State<'_, AppState>,
+    server_id: &str,
+    graceful: bool,
+) -> Result<(), String> {
+    let entry = state
+        .runtime
+        .lock()
+        .map_err(|_| lock_err().to_string())?
+        .local_servers
+        .get(server_id)
+        .map(|r| (r.pid, r.stdin.clone()));
+    let Some((pid, stdin_opt)) = entry else {
+        return Ok(());
+    };
+    if graceful {
+        if let Some(stdin_arc) = stdin_opt {
+            let mut guard = stdin_arc.lock().await;
+            let _ = guard.write_all(b"stop\n").await;
+            let _ = guard.flush().await;
+        }
+        for _ in 0..20 {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            let still_running = state
+                .runtime
+                .lock()
+                .map(|g| g.local_servers.contains_key(server_id))
+                .unwrap_or(false);
+            if !still_running {
+                return Ok(());
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = tokio::process::Command::new(system_exe("taskkill.exe"))
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .await;
+    }
+    if let Ok(mut g) = state.runtime.lock() {
+        g.local_servers.remove(server_id);
+    }
+    Ok(())
+}
+
+async fn local_server_power_inner(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    srv: &FavoriteServer,
+    signal: &str,
+) -> Result<(), String> {
+    if signal == "stop" || signal == "kill" {
+        return stop_local_server_inner(state, &srv.id, signal == "stop").await;
+    }
+
+    if signal == "restart" {
+        stop_local_server_inner(state, &srv.id, true).await?;
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    }
+
+    // Start local server
+    if state
+        .runtime
+        .lock()
+        .map(|g| g.local_servers.contains_key(&srv.id))
+        .unwrap_or(false)
+    {
+        return Err("Локальный сервер уже запущен".into());
+    }
+    if !local_server::local_server_jar_exists(&state.paths, &srv.id) {
+        return Err("Ядро server.jar ещё не скачано — нажмите «Подготовить сервер»".into());
+    }
+    if !local_server::is_eula_accepted(&state.paths, &srv.id) {
+        return Err("Примите Minecraft EULA в настройках локального сервера".into());
+    }
+    let mc_ver = srv.local_mc_version.as_deref().unwrap_or("1.21.1");
+    let custom_java = state.settings_snapshot().java_path;
+    let progress = progress_for(app, &format!("srv-java-{}", srv.id));
+    let java = local_server::resolve_java_for_local_server(
+        &state.paths,
+        custom_java.as_deref(),
+        mc_ver,
+        &progress,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let mem = srv.local_memory_mb.unwrap_or(2048).clamp(512, 16384);
+    let cwd = state.paths.local_server_dir(&srv.id);
+    let mut cmd = tokio::process::Command::new(&java.java_exe);
+    cmd.args([
+        format!("-Xms{}M", (mem / 2).max(512)),
+        format!("-Xmx{mem}M"),
+        "-jar".into(),
+        "server.jar".into(),
+        "nogui".into(),
+    ])
+    .current_dir(&cwd)
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить локальный сервер: {e}"))?;
+    let pid = child.id().unwrap_or(0);
+    let stdin_arc = child
+        .stdin
+        .take()
+        .map(|s| std::sync::Arc::new(tokio::sync::Mutex::new(s)));
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+
+    {
+        let mut g = state.runtime.lock().map_err(|_| lock_err().to_string())?;
+        g.local_servers.insert(
+            srv.id.clone(),
+            RunningLocalServer {
+                pid,
+                started_at: Utc::now().timestamp(),
+                stdin: stdin_arc,
+                logs: logs.clone(),
+            },
+        );
+    }
+
+    let app_out = app.clone();
+    let sid_out = srv.id.clone();
+    let logs_out = logs.clone();
+    if let Some(so) = stdout {
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(so).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Ok(mut buf) = logs_out.lock() {
+                    buf.push(line.clone());
+                    if buf.len() > 400 {
+                        buf.remove(0);
+                    }
+                }
+                let _ = app_out.emit("server-log", json!({ "serverId": sid_out, "line": line }));
+            }
+        });
+    }
+    let app_err = app.clone();
+    let sid_err = srv.id.clone();
+    let logs_err = logs.clone();
+    if let Some(se) = stderr {
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(se).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Ok(mut buf) = logs_err.lock() {
+                    buf.push(line.clone());
+                    if buf.len() > 400 {
+                        buf.remove(0);
+                    }
+                }
+                let _ = app_err.emit("server-log", json!({ "serverId": sid_err, "line": line }));
+            }
+        });
+    }
+    let app_exit = app.clone();
+    let sid_exit = srv.id.clone();
+    let state_arc = app.clone();
+    tokio::spawn(async move {
+        let status = child.wait().await;
+        if let Some(st) = state_arc.try_state::<AppState>() {
+            if let Ok(mut g) = st.runtime.lock() {
+                g.local_servers.remove(&sid_exit);
+            }
+        }
+        let code = status.ok().and_then(|s| s.code());
+        let _ = app_exit.emit("server-exit", json!({ "serverId": sid_exit, "code": code }));
+    });
+    Ok(())
+}
+
+#[tauri::command]
+async fn server_send_command(
+    state: State<'_, AppState>,
+    server_id: String,
+    command: String,
+) -> Result<String, String> {
+    let srv = find_server(&state, &server_id)?;
+    if srv.kind == "local" {
+        let trimmed = command.trim();
+        if trimmed.is_empty() || trimmed.len() > 512 || trimmed.chars().any(|c| c == '\n' || c == '\r' || c == '\0') {
+            return Err("Введите корректную команду".into());
+        }
+        let stdin_arc = state
+            .runtime
+            .lock()
+            .map_err(|_| lock_err().to_string())?
+            .local_servers
+            .get(&server_id)
+            .and_then(|r| r.stdin.clone())
+            .ok_or_else(|| "Локальный сервер сейчас не запущен".to_string())?;
+        let mut g = stdin_arc.lock().await;
+        g.write_all(format!("{trimmed}\n").as_bytes())
+            .await
+            .map_err(|e| format!("Не удалось отправить команду: {e}"))?;
+        let _ = g.flush().await;
+        return Ok("Команда отправлена".into());
+    }
+    remote_hosts::remote_command(&state.paths, &srv, &command)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn server_read_log(state: State<'_, AppState>, server_id: String) -> Result<String, String> {
+    let srv = find_server(&state, &server_id)?;
+    if srv.kind == "local" {
+        let mem_lines = state
+            .runtime
+            .lock()
+            .ok()
+            .and_then(|g| g.local_servers.get(&server_id).and_then(|r| r.logs.lock().ok().map(|v| v.clone())));
+        let lines = match mem_lines {
+            Some(v) if !v.is_empty() => v,
+            _ => local_server::local_server_logs_tail(&state.paths, &server_id, 250),
+        };
+        return Ok(lines.join("\n"));
+    }
+    remote_hosts::remote_read_log(&state.paths, &srv)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct ServerSyncView {
+    manifest: Option<ServerManifest>,
+    diff: Option<ModSyncDiff>,
+    client_count: usize,
+    server_count: usize,
+    error: Option<String>,
+}
+
+#[tauri::command]
+async fn server_sync_diff(
+    state: State<'_, AppState>,
+    server_id: String,
+    instance_id: String,
+    source: Option<String>,
+) -> Result<ServerSyncView, String> {
+    let srv = find_server(&state, &server_id)?;
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Выберите инстанс для сравнения".to_string())?;
+    let client_manifest = server_sync::build_instance_manifest(&state.paths, &inst, &inst.name, true, true).await;
+    let src_mode = source.unwrap_or_else(|| "auto".into());
+
+    let manifest = if src_mode == "cached" || (src_mode == "auto" && srv.kind == "companion") {
+        server_sync::load_cached_manifest(&state.paths, &server_id)
+    } else {
+        match remote_hosts::remote_list_mods(&state.paths, &srv).await {
+            Ok(names) => {
+                let m = server_sync::manifest_from_filenames(&srv.name, names, &srv.kind);
+                let _ = server_sync::save_cached_manifest(&state.paths, &server_id, &m);
+                let snapshot = {
+                    let guard = state.runtime.lock().map_err(|_| lock_err().to_string())?;
+                    let mut next = guard.store.clone();
+                    if let Some(slot) = next.settings.servers.iter_mut().find(|s| s.id == server_id) {
+                        slot.cached_manifest_at = Some(m.created_at.clone());
+                    }
+                    next
+                };
+                let _ = state.write_store(&snapshot);
+                if let Ok(mut g) = state.runtime.lock() {
+                    g.store = snapshot;
+                }
+                Some(m)
+            }
+            Err(e) => {
+                return Ok(ServerSyncView {
+                    manifest: server_sync::load_cached_manifest(&state.paths, &server_id),
+                    diff: None,
+                    client_count: client_manifest.mods.len(),
+                    server_count: 0,
+                    error: Some(e.to_string()),
+                });
+            }
+        }
+    };
+
+    let diff = manifest
+        .as_ref()
+        .map(|m| server_sync::compute_sync_diff(&client_manifest.mods, &m.mods));
+    let server_count = manifest.as_ref().map(|m| m.mods.len()).unwrap_or(0);
+    Ok(ServerSyncView {
+        manifest,
+        diff,
+        client_count: client_manifest.mods.len(),
+        server_count,
+        error: None,
+    })
+}
+
+#[tauri::command]
+async fn server_import_manifest(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<Option<ServerManifest>, String> {
+    let _ = find_server(&state, &server_id)?;
+    let chosen = tokio::task::spawn_blocking(|| {
+        system::pick_open_file_dialog(
+            "Импорт списка модов сервера",
+            "Манифест или сборка (*.json;*.mrpack)|*.json;*.mrpack|Все файлы (*.*)|*.*",
+        )
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?
+    .map_err(|e| e.to_string())?;
+    let Some(path_str) = chosen else {
+        return Ok(None);
+    };
+    let manifest = server_sync::import_manifest_from_file(std::path::Path::new(&path_str))
+        .map_err(|e| e.to_string())?;
+    server_sync::save_cached_manifest(&state.paths, &server_id, &manifest)
+        .map_err(|e| e.to_string())?;
+    let snapshot = {
+        let guard = state.runtime.lock().map_err(|_| lock_err().to_string())?;
+        let mut next = guard.store.clone();
+        if let Some(slot) = next.settings.servers.iter_mut().find(|s| s.id == server_id) {
+            slot.cached_manifest_at = Some(manifest.created_at.clone());
+        }
+        next
+    };
+    let _ = state.write_store(&snapshot);
+    if let Ok(mut g) = state.runtime.lock() {
+        g.store = snapshot;
+    }
+    Ok(Some(manifest))
+}
+
+#[tauri::command]
+async fn server_export_manifest(
+    state: State<'_, AppState>,
+    instance_id: String,
+    server_name: String,
+) -> Result<Option<String>, String> {
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    let default_name = format!("{}-server-mods.json", inst.name);
+    let chosen = tokio::task::spawn_blocking(move || {
+        system::pick_save_file_dialog(
+            "Экспорт манифеста модов сервера",
+            "JSON манифест (*.json)|*.json",
+            "json",
+            &default_name,
+        )
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?
+    .map_err(|e| e.to_string())?;
+    let Some(path_str) = chosen else {
+        return Ok(None);
+    };
+    let manifest = server_sync::build_instance_manifest(&state.paths, &inst, &server_name, false, true).await;
+    let bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+    crate::core::paths::atomic_write_bytes(std::path::Path::new(&path_str), &bytes)
+        .map_err(|e| e.to_string())?;
+    Ok(Some(path_str))
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct ExportServerZipOutcome {
+    path: String,
+    included: usize,
+    skipped_client: usize,
+}
+
+#[tauri::command]
+async fn server_export_mods_zip(
+    state: State<'_, AppState>,
+    instance_id: String,
+    server_name: String,
+) -> Result<Option<ExportServerZipOutcome>, String> {
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    let default_name = format!("{}-server-mods.zip", inst.name);
+    let chosen = tokio::task::spawn_blocking(move || {
+        system::pick_save_file_dialog(
+            "Сохранить архив серверных модов",
+            "ZIP архив (*.zip)|*.zip",
+            "zip",
+            &default_name,
+        )
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?
+    .map_err(|e| e.to_string())?;
+    let Some(path_str) = chosen else {
+        return Ok(None);
+    };
+    let (included, skipped_client) = server_sync::export_server_mods_zip(
+        &state.paths,
+        &inst,
+        &server_name,
+        std::path::Path::new(&path_str),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(Some(ExportServerZipOutcome {
+        path: path_str,
+        included,
+        skipped_client,
+    }))
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct ServerBatchOutcome {
+    ok: Vec<String>,
+    failed: Vec<String>,
+}
+
+#[tauri::command]
+async fn server_upload_mods(
+    state: State<'_, AppState>,
+    server_id: String,
+    instance_id: String,
+    filenames: Vec<String>,
+) -> Result<ServerBatchOutcome, String> {
+    let srv = find_server(&state, &server_id)?;
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    let mods_dir = state.paths.instance_dir(&inst.id).join("mods");
+    let mut ok = Vec::new();
+    let mut failed = Vec::new();
+    for raw in filenames.into_iter().take(120) {
+        let Ok(safe) = crate::core::paths::sanitize_filename(&raw) else {
+            failed.push(format!("{raw}: некорректное имя"));
+            continue;
+        };
+        let path = mods_dir.join(&safe);
+        if !path.is_file() {
+            failed.push(format!("{safe}: файл не найден"));
+            continue;
+        }
+        match remote_hosts::remote_upload_mod(&state.paths, &srv, &path).await {
+            Ok(()) => ok.push(safe),
+            Err(e) => failed.push(format!("{safe}: {e}")),
+        }
+    }
+    Ok(ServerBatchOutcome { ok, failed })
+}
+
+#[tauri::command]
+async fn server_delete_mod(
+    state: State<'_, AppState>,
+    server_id: String,
+    filename: String,
+) -> Result<(), String> {
+    let srv = find_server(&state, &server_id)?;
+    remote_hosts::remote_delete_mod(&state.paths, &srv, &filename)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn server_install_missing_on_client(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    instance_id: String,
+    queries: Vec<String>,
+    task_id: String,
+) -> Result<ServerBatchOutcome, String> {
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    if state.is_running(&instance_id) {
+        return Err("Закройте игру перед установкой модов".into());
+    }
+    let progress = progress_for(&app, &task_id);
+    let mut ok = Vec::new();
+    let mut failed = Vec::new();
+    for q in queries.into_iter().take(60) {
+        match modrinth::resolve_and_install_missing_mod(&state.paths, &inst, &q, &progress).await {
+            Ok(installed) => {
+                if let Some(first) = installed.first() {
+                    ok.push(first.clone());
+                } else {
+                    ok.push(q);
+                }
+            }
+            Err(e) => failed.push(format!("{q}: {e}")),
+        }
+    }
+    Ok(ServerBatchOutcome { ok, failed })
+}
+
+#[tauri::command]
+async fn server_preflight_check(
+    state: State<'_, AppState>,
+    server_id: String,
+    instance_id: String,
+) -> Result<server_sync::PreflightReport, String> {
+    let srv = find_server(&state, &server_id)?;
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    Ok(server_sync::run_preflight_check(&state.paths, &srv, &inst).await)
+}
+
+#[tauri::command]
+fn server_analyze_kick(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<KickDiagnosis, String> {
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    Ok(server_sync::analyze_kick_log(&state.paths, &instance_id, &inst.loader))
+}
+
+#[tauri::command]
+async fn pick_folder_for_server(title: Option<String>) -> Result<Option<String>, String> {
+    let t = title.unwrap_or_else(|| "Выберите папку модов сервера".into());
+    tokio::task::spawn_blocking(move || system::pick_folder_dialog(&t))
+        .await
+        .map_err(|e| format!("Ошибка выбора папки: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pick_ssh_key_file() -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(|| {
+        system::pick_open_file_dialog(
+            "Выберите приватный SSH-ключ",
+            "SSH ключи (*.pem;*.key;id_*)|*.pem;*.key;id_*|Все файлы (*.*)|*.*",
+        )
+    })
+    .await
+    .map_err(|e| format!("Ошибка диалога: {e}"))?
+    .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct LocalServerInfo {
+    jar_ready: bool,
+    eula_accepted: bool,
+    running: bool,
+    pid: Option<u32>,
+    properties: ServerProperties,
+    dir: String,
+}
+
+#[tauri::command]
+fn local_server_get_info(state: State<'_, AppState>, server_id: String) -> Result<LocalServerInfo, String> {
+    let _ = find_server(&state, &server_id)?;
+    let (running, pid) = state
+        .runtime
+        .lock()
+        .ok()
+        .and_then(|g| g.local_servers.get(&server_id).map(|r| (true, Some(r.pid))))
+        .unwrap_or((false, None));
+    Ok(LocalServerInfo {
+        jar_ready: local_server::local_server_jar_exists(&state.paths, &server_id),
+        eula_accepted: local_server::is_eula_accepted(&state.paths, &server_id),
+        running,
+        pid,
+        properties: local_server::read_properties(&state.paths, &server_id).unwrap_or_default(),
+        dir: state.paths.local_server_dir(&server_id).to_string_lossy().to_string(),
+    })
+}
+
+#[tauri::command]
+async fn local_server_prepare(
+    state: State<'_, AppState>,
+    server_id: String,
+    software: String,
+    mc_version: String,
+    loader_version: Option<String>,
+    accept_eula: bool,
+) -> Result<String, String> {
+    let _ = find_server(&state, &server_id)?;
+    if !accept_eula {
+        return Err("Нужно принять Minecraft EULA (https://aka.ms/MinecraftEULA)".into());
+    }
+    let label = local_server::download_local_server_jar(
+        &state.paths,
+        &server_id,
+        &software,
+        &mc_version,
+        loader_version.as_deref(),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    local_server::write_eula(&state.paths, &server_id, true).map_err(|e| e.to_string())?;
+    let props = local_server::read_properties(&state.paths, &server_id).unwrap_or_default();
+    local_server::write_properties(&state.paths, &server_id, &props).map_err(|e| e.to_string())?;
+    Ok(label)
+}
+
+#[tauri::command]
+fn local_server_save_props(
+    state: State<'_, AppState>,
+    server_id: String,
+    props: ServerProperties,
+    accept_eula: Option<bool>,
+) -> Result<ServerProperties, String> {
+    let _ = find_server(&state, &server_id)?;
+    local_server::write_properties(&state.paths, &server_id, &props).map_err(|e| e.to_string())?;
+    if let Some(eula) = accept_eula {
+        local_server::write_eula(&state.paths, &server_id, eula).map_err(|e| e.to_string())?;
+    }
+    local_server::read_properties(&state.paths, &server_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn local_server_backup_world(state: State<'_, AppState>, server_id: String) -> Result<String, String> {
+    let _ = find_server(&state, &server_id)?;
+    local_server::backup_local_server_world(&state.paths, &server_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_server_open_folder(state: State<'_, AppState>, server_id: String) -> Result<(), String> {
+    let _ = find_server(&state, &server_id)?;
+    let dir = state.paths.local_server_dir(&server_id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        std::process::Command::new(system_exe("explorer.exe"))
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("Не удалось открыть папку сервера: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        Err("Открытие папки поддерживается только в Windows-сборке".into())
+    }
+}
+
+#[tauri::command]
+async fn cleanup_scan_mods(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<ModCleanupReport, String> {
+    let inst = state
+        .find_instance(&instance_id)
+        .ok_or_else(|| "Инстанс не найден".to_string())?;
+    let servers = state.settings_snapshot().servers;
+    Ok(mod_cleanup::scan_instance_cleanup(&state.paths, &inst, &servers).await)
+}
+
+#[tauri::command]
+fn cleanup_apply_mods(
+    state: State<'_, AppState>,
+    instance_id: String,
+    items: Vec<CleanupActionItem>,
+) -> Result<CleanupApplyOutcome, String> {
+    if state.is_running(&instance_id) {
+        return Err("Закройте игру перед очисткой модов".into());
+    }
+    if state.find_instance(&instance_id).is_none() {
+        return Err("Инстанс не найден".into());
+    }
+    mod_cleanup::apply_mod_cleanup(&state.paths, &instance_id, items).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cleanup_restore_mod(
+    state: State<'_, AppState>,
+    instance_id: String,
+    stored_name: String,
+) -> Result<CleanupRestoreOutcome, String> {
+    if state.is_running(&instance_id) {
+        return Err("Закройте игру перед восстановлением мода".into());
+    }
+    if state.find_instance(&instance_id).is_none() {
+        return Err("Инстанс не найден".into());
+    }
+    mod_cleanup::restore_disabled_mod(&state.paths, &instance_id, &stored_name)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cleanup_delete_disabled(
+    state: State<'_, AppState>,
+    instance_id: String,
+    stored_names: Vec<String>,
+) -> Result<Vec<DisabledModRecord>, String> {
+    if state.find_instance(&instance_id).is_none() {
+        return Err("Инстанс не найден".into());
+    }
+    mod_cleanup::delete_disabled_mods(&state.paths, &instance_id, stored_names)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -2305,6 +3277,31 @@ pub fn run() {
             save_server,
             delete_server,
             ping_server,
+            exaroton_list_account_servers,
+            server_remote_status,
+            server_power,
+            server_send_command,
+            server_read_log,
+            server_sync_diff,
+            server_import_manifest,
+            server_export_manifest,
+            server_export_mods_zip,
+            server_upload_mods,
+            server_delete_mod,
+            server_install_missing_on_client,
+            server_preflight_check,
+            server_analyze_kick,
+            pick_folder_for_server,
+            pick_ssh_key_file,
+            local_server_get_info,
+            local_server_prepare,
+            local_server_save_props,
+            local_server_backup_world,
+            local_server_open_folder,
+            cleanup_scan_mods,
+            cleanup_apply_mods,
+            cleanup_restore_mod,
+            cleanup_delete_disabled,
             export_instance_mrpack,
             import_instance_mrpack,
             set_instance_skin

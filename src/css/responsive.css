@@ -242,7 +242,7 @@
     align-items: stretch;
   }
   .versions-toolbar .seg {
-    border-radius: 20px;
+    border-radius: 14px;
   }
   .seg .seg-btn {
     padding: 0 11px;
@@ -250,7 +250,7 @@
   .subtabs {
     display: flex;
     flex-wrap: wrap;
-    border-radius: 22px;
+    border-radius: 14px;
   }
   .search-shell {
     flex-basis: 100%;

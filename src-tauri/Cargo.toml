@@ -1,6 +1,6 @@
 [package]
 name = "helios"
-version = "1.0.3"
+version = "1.0.4"
 license = "GPL-3.0-only"
 description = "Helios — быстрый лаунчер Minecraft: Java Edition с каталогом SolsticeMods"
 authors = ["Helios"]
@@ -23,7 +23,7 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "process", "sync", "time"] }
-reqwest = { version = "0.12", features = ["json", "stream"] }
+reqwest = { version = "0.12", features = ["json", "stream", "multipart"] }
 futures-util = "0.3"
 sha1 = "0.10"
 sha2 = "0.10"

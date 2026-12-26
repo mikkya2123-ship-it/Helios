@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const LAUNCHER_VERSION: &str = "1.0.3";
+pub const LAUNCHER_VERSION: &str = "1.0.4";
 
 fn default_true() -> bool {
     true
@@ -82,7 +82,11 @@ pub struct ActiveSkin {
     pub applied_online: bool,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+fn default_server_kind() -> String {
+    "companion".to_string()
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct FavoriteServer {
     pub id: String,
@@ -90,6 +94,40 @@ pub struct FavoriteServer {
     pub address: String,
     #[serde(default)]
     pub instance_id: Option<String>,
+    /// "companion" (Aternos / any MC server) | "exaroton" | "pterodactyl" | "sftp" | "folder" | "local"
+    #[serde(default = "default_server_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub remote_id: Option<String>,
+    #[serde(default)]
+    pub panel_url: Option<String>,
+    #[serde(default)]
+    pub remote_dir: Option<String>,
+    #[serde(default)]
+    pub local_mods_dir: Option<String>,
+    #[serde(default)]
+    pub sftp_host: Option<String>,
+    #[serde(default)]
+    pub sftp_port: Option<u16>,
+    #[serde(default)]
+    pub sftp_user: Option<String>,
+    #[serde(default)]
+    pub sftp_key_path: Option<String>,
+    #[serde(default)]
+    pub local_software: Option<String>,
+    #[serde(default)]
+    pub local_mc_version: Option<String>,
+    #[serde(default)]
+    pub local_loader_version: Option<String>,
+    #[serde(default)]
+    pub local_memory_mb: Option<u32>,
+    /// Computed runtime flag — raw tokens are stored encrypted via DPAPI in server_secrets.bin.
+    #[serde(default)]
+    pub has_token: bool,
+    #[serde(default)]
+    pub cached_manifest_at: Option<String>,
 }
 
 fn default_theme() -> String {

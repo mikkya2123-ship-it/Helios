@@ -221,10 +221,13 @@
 
 .subtabs {
   display: inline-flex;
+  align-items: center;
   padding: 4px;
-  border-radius: 999px;
-  background: rgba(244, 242, 236, 0.05);
-  gap: 2px;
+  border-radius: 14px;
+  background: rgba(244, 242, 236, 0.04);
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .subtab {
@@ -232,15 +235,15 @@
   align-items: center;
   gap: 7px;
   height: 34px;
-  padding: 0 15px;
-  border-radius: 999px;
+  padding: 0 14px;
+  border-radius: 10px;
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: 500 12.5px/1 var(--font-ui);
+  font: 500 13px/1 var(--font-ui);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.22s, color 0.22s;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .subtab:hover {
@@ -248,8 +251,8 @@
 }
 
 .subtab.active {
-  background: var(--text);
-  color: var(--ink);
+  background: rgba(244, 242, 236, 0.12);
+  color: var(--text);
 }
 
 .subtab .count {
@@ -919,30 +922,32 @@
   margin-bottom: 14px;
 }
 
+.seg,
 .versions-toolbar .seg {
   display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
   max-width: 100%;
   padding: 4px;
-  border-radius: 22px;
-  background: rgba(244, 242, 236, 0.05);
-  gap: 2px;
+  border-radius: 14px;
+  background: rgba(244, 242, 236, 0.04);
+  gap: 4px;
 }
 
 .seg .seg-btn {
   height: 34px;
   padding: 0 14px;
-  border-radius: 999px;
+  border-radius: 10px;
   border: 0;
   background: transparent;
   color: var(--muted);
-  font: 500 12.5px/1 var(--font-ui);
+  font: 500 13px/1 var(--font-ui);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-  transition: background 0.2s, color 0.2s;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .seg .seg-btn:hover {
@@ -950,8 +955,8 @@
 }
 
 .seg .seg-btn.active {
-  background: var(--text);
-  color: var(--ink);
+  background: rgba(244, 242, 236, 0.12);
+  color: var(--text);
 }
 
 .seg .seg-btn .count {

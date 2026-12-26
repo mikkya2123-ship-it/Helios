@@ -174,8 +174,15 @@
 
 .servers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+@media (max-width: 960px) {
+  .servers-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .server-card {
@@ -305,6 +312,73 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.inst-mods-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inst-mods-search {
+  height: 36px;
+  font-size: 13px;
+}
+
+.inst-mod-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.inst-mod-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 242, 236, 0.1);
+  background: rgba(244, 242, 236, 0.035);
+  color: var(--muted);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.inst-mod-chip:hover {
+  color: var(--text);
+  background: rgba(244, 242, 236, 0.08);
+}
+
+.inst-mod-chip.is-active {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+
+.inst-mods-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-theme='minecraft'] .inst-mod-chip,
+html[data-theme='minecraft'] .inst-mods-search {
+  border-radius: 0;
+}
+
+html[data-theme='minecraft'] .inst-mods-search {
+  height: 36px;
+}
+
+html[data-theme='minecraft'] .inst-mod-chip.is-active {
+  background: #5b9e32;
+  color: #fff;
+  border-color: #000;
+}
+
+html[data-theme='newyear'] .inst-mod-chip.is-active {
+  background: #f3cf7a;
+  color: #0f2024;
+  border-color: #f3cf7a;
 }
 
 .worlds-list,
@@ -528,6 +602,25 @@
 
 /* ------------------------------ Crash analyzer modal ------------------------------ */
 
+.modal-crash {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-crash .modal-body {
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 4px;
+}
+
+.modal-crash .modal-foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(244, 242, 236, 0.08);
+  flex: 0 0 auto;
+}
+
 .crash-source {
   display: inline-flex;
   align-items: center;
@@ -665,6 +758,24 @@
 
 .crash-actions {
   margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.aternos-paste-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.aternos-paste-row .input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  font-size: 12.5px;
 }
 
 .crash-excerpt-wrap {
@@ -779,6 +890,188 @@
   min-width: 0;
 }
 
+/* ------------------------------ Smart mod cleanup modal ------------------------------ */
+
+.cleanup-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cleanup-metric {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(244, 242, 236, 0.04);
+  border: 1px solid rgba(244, 242, 236, 0.07);
+}
+
+.cleanup-metric span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.cleanup-metric strong {
+  font: 600 17px/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanup-metric.is-ok strong {
+  color: var(--ok);
+}
+
+.cleanup-metric.is-warn strong {
+  color: var(--warm);
+}
+
+.cleanup-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cleanup-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cleanup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.cleanup-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(244, 242, 236, 0.035);
+  border: 1px solid rgba(244, 242, 236, 0.08);
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.cleanup-row:hover {
+  background: rgba(244, 242, 236, 0.06);
+}
+
+.cleanup-row.is-checked {
+  background: rgba(244, 242, 236, 0.07);
+  border-color: rgba(244, 242, 236, 0.22);
+}
+
+.cleanup-row.is-disabled-item {
+  cursor: default;
+  align-items: center;
+}
+
+.cleanup-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+  accent-color: var(--text);
+}
+
+.cleanup-row-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cleanup-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cleanup-row-top strong {
+  font: 600 13px/1.25 var(--font-display);
+}
+
+.cleanup-size {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanup-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 500 10.5px/1.3 var(--font-display);
+  background: rgba(244, 242, 236, 0.09);
+  color: var(--soft);
+}
+
+.cleanup-tag.is-high {
+  background: rgba(230, 162, 155, 0.16);
+  color: var(--danger);
+}
+
+.cleanup-tag.is-med {
+  background: rgba(217, 199, 163, 0.16);
+  color: var(--warm);
+}
+
+.cleanup-reason {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+
+.cleanup-file {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cleanup-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.cleanup-clean {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: rgba(181, 208, 184, 0.09);
+  border: 1px solid rgba(181, 208, 184, 0.22);
+  color: var(--ok);
+}
+
+.cleanup-clean strong {
+  display: block;
+  font: 600 14px/1.25 var(--font-display);
+  color: var(--text);
+}
+
+.cleanup-clean p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
 /* ------------------------------ Responsive tweaks ------------------------------ */
 
 @media (max-width: 780px) {
@@ -803,6 +1096,11 @@ html[data-theme='minecraft'] .shot-card,
 html[data-theme='minecraft'] .preset-card,
 html[data-theme='minecraft'] .crash-issue,
 html[data-theme='minecraft'] .crash-batch-bar,
+html[data-theme='minecraft'] .aternos-paste-row .input,
+html[data-theme='minecraft'] .cleanup-metric,
+html[data-theme='minecraft'] .cleanup-row,
+html[data-theme='minecraft'] .cleanup-clean,
+html[data-theme='minecraft'] .cleanup-tag,
 html[data-theme='minecraft'] .update-box,
 html[data-theme='minecraft'] .update-repo-details,
 html[data-theme='minecraft'] .mem-preset-btn {
@@ -838,7 +1136,9 @@ html[data-theme='newyear'] .stat-pill,
 html[data-theme='newyear'] .server-card,
 html[data-theme='newyear'] .world-row,
 html[data-theme='newyear'] .backup-row,
-html[data-theme='newyear'] .crash-batch-bar {
+html[data-theme='newyear'] .crash-batch-bar,
+html[data-theme='newyear'] .cleanup-metric,
+html[data-theme='newyear'] .cleanup-row {
   background: rgba(16, 40, 44, 0.48);
   border: 1px solid rgba(243, 207, 122, 0.14);
 }

@@ -282,6 +282,10 @@ pub fn normalize_mod_slug(raw: &str) -> String {
         "sophisticatedbackpacks" | "sophisticated_backpacks" => {
             "sophisticated-backpacks".to_string()
         }
+        "naturescompass" | "natures_compass" => "natures-compass".to_string(),
+        "explorerscompass" | "explorers_compass" => "explorers-compass".to_string(),
+        "carryon" | "carry_on" | "carry-on" => "carry-on".to_string(),
+        "craftingtweaks" | "crafting_tweaks" | "crafting-tweaks" => "crafting-tweaks".to_string(),
         "epicfight" | "epic_fight" => "epic-fight".to_string(),
         "bettercombat" | "better_combat" => "better-combat".to_string(),
         "combatroll" | "combat_roll" => "combat-roll".to_string(),

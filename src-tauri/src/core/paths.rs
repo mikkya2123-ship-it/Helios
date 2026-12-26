@@ -226,6 +226,18 @@ impl Paths {
         self.skins_dir().join("skins.json")
     }
 
+    pub fn local_servers_dir(&self) -> PathBuf {
+        self.base.join("local_servers")
+    }
+
+    pub fn local_server_dir(&self, server_id: &str) -> PathBuf {
+        self.local_servers_dir().join(server_id)
+    }
+
+    pub fn server_manifests_dir(&self) -> PathBuf {
+        self.base.join("server_manifests")
+    }
+
     pub fn safe_relative(&self, root: &Path, relative: &str) -> AppResult<PathBuf> {
         if relative.is_empty() || relative.contains('\0') {
             return Err(AppError::msg("Некорректный относительный путь"));

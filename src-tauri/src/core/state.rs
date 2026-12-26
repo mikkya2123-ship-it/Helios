@@ -8,6 +8,13 @@ use crate::core::paths::{atomic_write_bytes, safe_id};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
+pub struct RunningLocalServer {
+    pub pid: u32,
+    pub started_at: i64,
+    pub stdin: Option<std::sync::Arc<tokio::sync::Mutex<tokio::process::ChildStdin>>>,
+    pub logs: std::sync::Arc<Mutex<Vec<String>>>,
+}
+
 pub struct Runtime {
     pub store: StoreFile,
     pub session: Option<Session>,
@@ -16,6 +23,7 @@ pub struct Runtime {
     pub launching: HashSet<String>,
     pub busy: HashSet<String>,
     pub session_gen: u64,
+    pub local_servers: HashMap<String, RunningLocalServer>,
 }
 
 pub struct AppState {
@@ -80,6 +88,7 @@ impl AppState {
                 launching: HashSet::new(),
                 busy: HashSet::new(),
                 session_gen: 0,
+                local_servers: HashMap::new(),
             }),
             save_lock: Mutex::new(()),
         };
@@ -141,9 +150,13 @@ impl AppState {
                 started_at: game.started_at,
             })
             .collect();
+        let mut settings = guard.store.settings.clone();
+        for srv in &mut settings.servers {
+            srv.has_token = crate::core::secrets::has_server_token(&self.paths, &srv.id);
+        }
         Ok(BootstrapData {
             instances,
-            settings: guard.store.settings.clone(),
+            settings,
             account: self.account_view(guard.session.as_ref(), &guard.store),
             running,
             launcher_version: LAUNCHER_VERSION.to_string(),

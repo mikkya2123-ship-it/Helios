@@ -1,5 +1,5 @@
 import { icon } from '../icons.js';
-import { esc, fmtBytes, fmtRelative, fmtDate, safeImgUrl, copyText, normalizeError } from '../ui.js';
+import { esc, fmtBytes, fmtRelative, fmtDate, safeImgUrl, copyText, normalizeError, projectTypeLabel, plural } from '../ui.js';
 import { openModal } from '../modals.js';
 
 const GAME_MODE_LABELS = {
@@ -202,4 +202,106 @@ export async function copySeedText(ctx, seed) {
   } catch {
     ctx.toast('Не удалось скопировать сид.', 'error');
   }
+}
+
+function monogram(title) {
+  return esc((title || '?').trim().slice(0, 1).toUpperCase());
+}
+
+const MOD_TYPE_ORDER = { mod: 0, shader: 1, resourcepack: 2, datapack: 3 };
+const MOD_FILTER_LABELS = {
+  all: 'Все',
+  mod: 'Моды',
+  shader: 'Шейдеры',
+  resourcepack: 'Ресурспаки',
+  datapack: 'Датапаки',
+};
+
+export function filterInstalledItems(items, query = '', typeFilter = 'all') {
+  const q = query.trim().toLowerCase();
+  return [...(items || [])]
+    .filter((m) => {
+      if (typeFilter !== 'all' && (m.projectType || 'mod') !== typeFilter) return false;
+      if (!q) return true;
+      return `${m.title || ''} ${m.filename || ''} ${m.versionNumber || ''}`.toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const oa = MOD_TYPE_ORDER[a.projectType || 'mod'] ?? 9;
+      const ob = MOD_TYPE_ORDER[b.projectType || 'mod'] ?? 9;
+      if (oa !== ob) return oa - ob;
+      return String(a.title || a.filename || '').localeCompare(String(b.title || b.filename || ''), 'ru');
+    });
+}
+
+export function renderInstalledRowsHtml(items, query = '', typeFilter = 'all') {
+  const list = filterInstalledItems(items, query, typeFilter);
+  if (!list.length) {
+    return `<div class="empty-block">${icon('search', 17)}<span>По этому запросу ничего не найдено.</span></div>`;
+  }
+  return list
+    .map((m) => {
+      const title = m.title || m.filename;
+      const safeIcon = safeImgUrl(m.iconUrl);
+      const pType = m.projectType || 'mod';
+      const meta = [
+        m.versionNumber ? m.versionNumber : '',
+        m.filename && m.filename !== title ? m.filename : '',
+        m.fileSize > 0 ? fmtBytes(m.fileSize) : '',
+      ].filter(Boolean).join(' · ');
+      return `<div class="installed-row">
+        ${safeIcon ? `<span class="mod-icon" data-monogram="${monogram(title)}" style="width:42px;height:42px"><img src="${esc(safeIcon)}" alt="" loading="lazy"></span>` : `<span class="mod-icon-fallback" style="width:42px;height:42px;font-size:15px">${monogram(title)}</span>`}
+        <span class="ir-info">
+          <span class="ir-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span>${esc(title)}</span>
+            ${pType !== 'mod' ? `<span class="tag">${esc(projectTypeLabel(pType))}</span>` : ''}
+            ${!m.projectId ? `<span class="tag">локальный файл</span>` : ''}
+          </span>
+          <span class="ir-sub" style="display:block">${esc(meta || projectTypeLabel(pType))}</span>
+        </span>
+        <button type="button" class="icon-btn danger" data-inst-remove-mod data-remove-type="${esc(pType)}" data-remove-file="${esc(m.filename)}" title="Удалить файл" aria-label="Удалить ${esc(title)}">${icon('trash', 16)}</button>
+      </div>`;
+    })
+    .join('');
+}
+
+export function renderInstanceModsTab(inst, modsState, query = '', typeFilter = 'all') {
+  if (modsState.loading) {
+    return `<div class="empty-block">${icon('refresh', 17, 'spin')}<span>Читаем установленные моды…</span></div>`;
+  }
+  const items = modsState.items || [];
+  const totalBytes = items.reduce((acc, m) => acc + (Number(m.fileSize) || 0), 0);
+  const counts = items.reduce((acc, m) => {
+    const t = m.projectType || 'mod';
+    acc[t] = (acc[t] || 0) + 1;
+    return acc;
+  }, {});
+  const presentTypes = Object.keys(MOD_FILTER_LABELS).filter((k) => k !== 'all' && counts[k] > 0);
+  const effectiveFilter = typeFilter !== 'all' && !counts[typeFilter] ? 'all' : typeFilter;
+
+  const summary = items.length
+    ? `${items.length} ${plural(items.length, ['файл', 'файла', 'файлов'])}${totalBytes > 0 ? ` · ${fmtBytes(totalBytes)}` : ''}`
+    : 'В этой сборке пока нет модов';
+
+  return `<div class="extras-wrap">
+    <div class="extras-head">
+      <span class="muted">${esc(summary)}</span>
+      <div class="extras-head-actions">
+        <button type="button" class="btn btn-quiet btn-sm" data-refresh-inst-mods>${icon('refresh', 13)} Обновить</button>
+        ${items.length ? `<button type="button" class="btn btn-quiet btn-sm" data-cleanup-mods="${esc(inst.id)}">${icon('sparkles', 13)} Очистить</button>` : ''}
+        <button type="button" class="btn btn-primary btn-sm" data-open-mods="${esc(inst.id)}">${icon('plus', 13)} Добавить</button>
+      </div>
+    </div>
+    ${items.length ? `
+      <div class="inst-mods-controls">
+        <input class="input inst-mods-search" data-inst-mods-search value="${esc(query)}" placeholder="Поиск по названию, файлу или версии…" autocomplete="off" spellcheck="false">
+        ${presentTypes.length > 1 ? `<div class="inst-mod-filters" role="tablist" aria-label="Тип файлов">
+          ${['all', ...presentTypes].map((t) => {
+            const cnt = t === 'all' ? items.length : counts[t];
+            return `<button type="button" class="inst-mod-chip${effectiveFilter === t ? ' is-active' : ''}" data-inst-mod-filter="${t}">${esc(MOD_FILTER_LABELS[t])} · ${cnt}</button>`;
+          }).join('')}
+        </div>` : ''}
+      </div>
+      <div class="inst-mods-list" data-inst-mods-list>${renderInstalledRowsHtml(items, query, effectiveFilter)}</div>
+    ` : `<div class="empty-block">${icon('prism', 18)}<span>Нажмите «Добавить», чтобы поставить моды из каталога, или перенесите .jar файлы в папку сборки.</span></div>`}
+  </div>`;
 }

@@ -476,7 +476,7 @@ export function createPlayView(ctx) {
             ? `<div class="notice notice-offline">
                 ${icon('info', 17)}
                 <div class="notice-body">
-                  <div><strong>Локальный профиль:</strong> для обычных онлайн-серверов нужен вход через Microsoft. Для игры с друзьями в своём мире можно поставить <strong>e4mc</strong>, <strong>World Host</strong> или <strong>LAN Server Properties</strong>.</div>
+                  <div><strong>Локальный профиль:</strong> на серверы с <code>online-mode=false</code> и в LAN можно заходить сразу, а для серверов с проверкой лицензии (<code>online-mode=true</code>) нужен вход через Microsoft. Для игры с друзьями в своём мире подойдут <strong>e4mc</strong>, <strong>World Host</strong> или <strong>LAN Server Properties</strong>.</div>
                   <div class="notice-actions">
                     <button type="button" class="btn btn-ghost btn-sm" data-open-ms-auth>${icon('shield', 14)} Войти через Microsoft</button>
                     <button type="button" class="btn btn-quiet btn-sm" data-coop-search="e4mc">${icon('search', 14)} e4mc</button>
@@ -596,6 +596,7 @@ export function createPlayView(ctx) {
                 </div>
                 <div class="server-actions">
                   <button type="button" class="btn btn-primary btn-sm" data-join-server="${esc(srv.address)}" data-server-inst="${esc(srv.instanceId || '')}" title="Запустить и сразу подключиться">${icon('play', 12)} Войти</button>
+                  <button type="button" class="icon-btn" data-open-srv-hub="${esc(srv.id)}" title="Открыть в разделе Серверы">${icon('sliders', 13)}</button>
                   <button type="button" class="icon-btn" data-edit-server="${esc(srv.id)}" title="Изменить">${icon('edit', 13)}</button>
                   <button type="button" class="icon-btn" data-del-server="${esc(srv.id)}" title="Удалить">${icon('trash', 13)}</button>
                 </div>
@@ -607,6 +608,7 @@ export function createPlayView(ctx) {
     return `<div class="section-head">
         <h2 class="section-title">Избранные серверы <span class="hint">${servers.length ? `${servers.length} сохран.` : 'онлайн и пинг'}</span></h2>
         <div class="servers-head-actions">
+          <button type="button" class="link-btn" data-open-servers-hub>${icon('server', 12)} Все серверы</button>
           ${servers.length ? `<button type="button" class="link-btn" data-ping-all>${icon('refresh', 12)} Обновить пинг</button>` : ''}
           <button type="button" class="btn btn-ghost btn-sm" data-add-server>${icon('plus', 13)} Добавить сервер</button>
         </div>
@@ -748,6 +750,14 @@ export function createPlayView(ctx) {
           ctx.state.instanceTab = 'screenshots';
           ctx.navigate('instances');
         }
+        return;
+      }
+      if (target.matches('[data-open-servers-hub]')) {
+        ctx.navigate('servers');
+        return;
+      }
+      if (target.matches('[data-open-srv-hub]')) {
+        ctx.openServerInHub?.(target.dataset.openSrvHub, 'overview');
         return;
       }
       if (target.matches('[data-add-server]')) {

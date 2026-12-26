@@ -12,6 +12,7 @@ import {
 import { createPlayView } from './views/play.js';
 import { createInstancesView } from './views/instances.js';
 import { createModsView } from './views/mods.js';
+import { createServersView } from './views/servers.js';
 import { createVersionsView } from './views/versions.js';
 import { createSkinsView } from './views/skins.js';
 import { createSettingsView } from './views/settings.js';
@@ -19,11 +20,12 @@ import { openAccountModal as openAccountModalView } from './views/account.js';
 import { APP_DISPLAY_VERSION, openChangelogModal } from './views/update-modal.js';
 import { openCrashModal } from './views/crash-modal.js';
 
-const ROUTES = ['launch', 'instances', 'mods', 'versions', 'skins', 'settings'];
+const ROUTES = ['launch', 'instances', 'mods', 'servers', 'versions', 'skins', 'settings'];
 const ROUTE_TITLES = {
   launch: 'Играть',
   instances: 'Инстансы',
   mods: 'SolsticeMods',
+  servers: 'Серверы',
   versions: 'Версии',
   skins: 'Скины',
   settings: 'Настройки',
@@ -51,6 +53,9 @@ const state = {
   modal: null,
   modsReloadToken: 0,
   instanceTab: 'overview',
+  selectedServerId: null,
+  serverTab: 'overview',
+  serverLogs: new Map(),
   serverPings: new Map(),
   versions: { filter: 'all', query: '', items: [], total: 0, offset: 0, loading: false, error: null, loadedAt: 0 },
   mods: {
@@ -227,10 +232,12 @@ function renderRail() {
   const instances = state.data.instances || [];
   const others = instances.filter((i) => i.id !== active?.id).slice(0, 3);
   const account = state.data.account;
+  const serversCount = (state.data.settings?.servers || []).length;
   const navItems = [
     ['launch', 'play', 'Играть'],
     ['instances', 'layers', 'Инстансы', instances.length],
     ['mods', 'prism', 'SolsticeMods'],
+    ['servers', 'server', 'Серверы', serversCount || undefined],
     ['versions', 'stack', 'Версии'],
     ['skins', 'skin', 'Скины'],
   ];
@@ -394,6 +401,8 @@ function makeView(route) {
       return createInstancesView(ctx);
     case 'mods':
       return createModsView(ctx);
+    case 'servers':
+      return createServersView(ctx);
     case 'versions':
       return createVersionsView(ctx);
     case 'skins':
@@ -426,6 +435,9 @@ function applyBootstrap(data) {
   if (!ids.has(state.modsTargetId)) {
     const candidate = data.instances.find((i) => i.id === activeId) || data.instances[0] || null;
     state.modsTargetId = candidate ? candidate.id : null;
+  }
+  if (!state.data?.settings?.servers?.some((s) => s.id === state.selectedServerId)) {
+    state.selectedServerId = state.data?.settings?.servers?.[0]?.id || null;
   }
   if (!state.data.versions && state.catalog) state.data.versions = state.catalog;
   applySettingsToDom();
@@ -968,6 +980,11 @@ const ctx = {
   getPlayPicks,
   openInMods,
   openModsSearch,
+  openServerInHub(id, tab = 'overview') {
+    if (id) state.selectedServerId = id;
+    if (tab) state.serverTab = tab;
+    navigate('servers', { force: true });
+  },
   openExternal,
   openChangelogModal: () => openChangelogModal(ctx),
   openCrashModal: (id, code) => openCrashModal(ctx, id, code),
@@ -1025,6 +1042,31 @@ async function bindBackendEvents() {
     if (lines.length > 300) lines.shift();
     state.logs.set(payload.instanceId, lines);
     if (state.logsOpen === payload.instanceId) appendLogDom(payload.instanceId, payload.line);
+  });
+
+  await listen('server-log', (payload) => {
+    if (!payload?.serverId || typeof payload.line !== 'string') return;
+    const lines = state.serverLogs.get(payload.serverId) || [];
+    lines.push(payload.line);
+    if (lines.length > 400) lines.shift();
+    state.serverLogs.set(payload.serverId, lines);
+    if (state.route === 'servers') {
+      const box = document.querySelector(`[data-srv-console="${CSS.escape(String(payload.serverId))}"]`);
+      if (box) {
+        if (box.textContent === 'Пока пусто. Запустите сервер или нажмите «Обновить лог».' || box.textContent === 'Загружаем лог…') {
+          box.textContent = '';
+        }
+        box.textContent += (box.textContent ? '\n' : '') + payload.line;
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+  });
+
+  await listen('server-exit', (payload) => {
+    if (!payload?.serverId) return;
+    const code = payload.code;
+    toast(`Локальный сервер остановлен${code !== null && code !== undefined ? ` (код ${code})` : ''}.`, code && code !== 0 ? 'error' : 'info', 4200);
+    if (state.route === 'servers') renderView({ keepScroll: true });
   });
 }
 
